@@ -1,0 +1,391 @@
+# Howzat ⊢ — A Formally Verified Cricket Laws Engine
+
+> Ask a cricket rules question in plain English. Get a ruling that a proof checker has verified, a precise follow-up question, or an honest "that's the umpire's call."
+
+Howzat turns a free-text cricket incident into structured facts, decides the ruling with a **Lean 4 formalisation of the MCC Laws of Cricket (2026 edition)**, and attaches a **machine-checked proof** that the ruling follows from those facts. An open-weight language model handles only the language: reading the incident in. The explanation is generated deterministically from the proof trace. **No model ever decides the outcome.**
+
+The idea comes from [Pramaana Labs' Referee ASI](https://pramaanalabs.ai/blog/introducing-referee-asi-a-formally-verified-fifa-referee-now-on-x), which applies formal verification to football's Laws of the Game. This is an independent project and is not affiliated with Pramaana Labs.
+
+---
+
+## Table of contents
+
+1. [Why](#1-why)
+2. [What it guarantees (and what it doesn't)](#2-what-it-guarantees-and-what-it-doesnt)
+3. [Architecture](#3-architecture)
+4. [Scope](#4-scope)
+5. [Repository layout](#5-repository-layout)
+6. [Core data model](#6-core-data-model)
+7. [Tech stack](#7-tech-stack)
+8. [Quickstart](#8-quickstart)
+9. [Evaluation](#9-evaluation)
+10. [Development rules (humans and AI agents)](#10-development-rules-humans-and-ai-agents)
+11. [Milestones](#11-milestones)
+12. [Example](#12-example)
+13. [Roadmap](#13-roadmap)
+14. [References](#14-references)
+15. [Licence and disclaimers](#15-licence-and-disclaimers)
+
+---
+
+## 1. Why
+
+LLMs are fluent about rules but unreliable at applying them. *RuleArena* (Zhou et al., arXiv 2412.08972) tested frontier models on real rulebooks (airline fees, the NBA salary-cap agreement, US tax) and found three recurring failures:
+
+| Failure mode (RuleArena) | Cricket equivalent | How Howzat removes it |
+|---|---|---|
+| Missed conditional rules (low recall) | Forgetting that a no ball rules out *bowled* | Lean pattern matching must be exhaustive; a missing case won't compile |
+| Confusing similar rules (low precision) | Mixing up no-ball and wide dismissal restrictions | Separate types and clause-tagged branches |
+| Arithmetic errors on compositional rules | Runs + extras + penalty runs + overthrows | All arithmetic happens in Lean, never in the LLM |
+
+Cricket suits this well. The Laws are a closed, versioned corpus, most of them describe discrete state (ball live/dead, legal delivery, available dismissals, runs scored), and the hard questions come from Laws interacting.
+
+## 2. What it guarantees (and what it doesn't)
+
+**Guaranteed:** if Howzat returns a verified ruling, the Lean kernel has checked that the ruling follows from (a) the extracted facts and (b) the formalised Laws for the stated edition and regime.
+
+**Not guaranteed:**
+
+- **The facts are right.** If the parser misreads the incident, the proof is still valid but answers the wrong question. Every reply therefore echoes the facts it used.
+- **The formalisation matches the real Laws.** We mitigate this with clause-level review, an independent reference implementation and differential testing, but it remains the main risk.
+- **Judgment calls.** Matters of umpire opinion (LBW trajectory, whether a fielder had control, deliberate obstruction, a fair delivery) are *oracle inputs*. Howzat conditions on them explicitly and never infers them silently.
+
+Every reply states the edition (`MCC2026`) and regime it applied.
+
+## 3. Architecture
+
+```
+            free-text incident
+                    │
+                    ▼
+ ┌──────────────────────────────────────┐
+ │ 1. Parser (open-weight LLM)          │  JSON-schema-constrained output
+ │    incident → Facts (all optional)   │  k samples; disagreement ⇒ unknown
+ └──────────────────┬───────────────────┘
+                    ▼
+ ┌──────────────────────────────────────┐
+ │ 2. Law kernel (Lean 4, executable)   │  rule : Regime → Facts → Result
+ │    Result = ruling + trace           │  trace = clause IDs that fired
+ │          | needInfo questions        │  asks only facts on the live path
+ │          | judgmentCall              │
+ └──────────────────┬───────────────────┘
+                    ▼
+ ┌──────────────────────────────────────┐
+ │ 3. Certificate (Lean kernel check)   │  generated `example … := by decide`
+ │    fails ⇒ no answer is returned     │  compiled per query
+ └──────────────────┬───────────────────┘
+                    ▼
+ ┌──────────────────────────────────────┐
+ │ 4. Explainer (deterministic template)│  one sentence per clause in the trace
+ │    no LLM in v0.1                    │  cannot cite a Law that didn't fire
+ └──────────────────┬───────────────────┘
+                    ▼
+   VERDICT · reasoning · Laws applied · facts & assumptions · edition
+```
+
+If step 2 returns `needInfo`, the questions go back to the user, their answers are merged into `Facts`, and the loop repeats. At most 3 rounds, then Howzat returns a partial answer listing what is still unknown.
+
+**Trust boundary:** only the Lean kernel is trusted. The LLM parser and the Python glue are untrusted and checked. The template explainer only restates the verified trace.
+
+## 4. Scope
+
+### v0.1 (4-day build)
+
+| Area | Laws (MCC 2017 Code, 2026 edition) |
+|---|---|
+| Ball state | Law 20 (dead ball) |
+| Illegal deliveries | Law 21 (no ball), Law 22 (wide) |
+| Dismissal availability on no ball / wide | Law 21 & Law 22 "out from…" clauses |
+| Dismissals | Law 32 bowled, 33 caught, 38 run out, 39 stumped; umpire-opinion facts held in `Oracle` |
+| Runs on the delivery | Runs completed, boundary 4/6 (Law 19), no-ball/wide penalty, byes (Law 23) |
+
+> **Clause numbers must be checked against the official 2026 text before they are encoded.** The 2026 edition renumbered some sub-clauses. `laws/clauses.yaml` is the single source of truth for IDs.
+
+### Stretch goals (only if ahead of schedule, in this order)
+
+1. One 2026 change: the boundary-catch rule (Law 33), restoring the "updated for 2026" coverage.
+2. The `needInfo_only_on_live_path` theorem (§10).
+3. 10 more eval incidents (40 total), then a re-run of the evaluation.
+4. Full CI (forbidden-token scan, clause-ID check, pytest).
+
+### Out of scope for v0.1
+
+The 2026 overthrow definition and boundary-catch detail (unless stretch 1 is done), hit wicket, obstructing the field, hit the ball twice, LBW decision logic (it stays a pure oracle input → `judgmentCall`), Law 41 unfair play and penalty runs, an LLM explainer, ICC/IPL playing-condition overlays, DRS, video input, equipment/pitch/ground Laws, and any public bot.
+
+## 5. Repository layout
+
+```
+howzat/
+├── README.md                 # this file: spec + docs
+├── CLAUDE.md                 # short pointer for Claude Code → §10 of this README
+├── laws/
+│   ├── clauses.yaml          # clause ID, title, our paraphrase, edition, reviewer, status
+│   └── source/               # local copy of MCC PDFs (git-ignored; © MCC)
+├── lean/                     # Lake project "Howzat"
+│   ├── lakefile.lean
+│   ├── lean-toolchain
+│   ├── Howzat/
+│   │   ├── Types.lean        # Delivery, BallState, Dismissal, Regime, Edition
+│   │   ├── Facts.lean        # Facts structure (all fields Option), JSON instances
+│   │   ├── Oracle.lean       # judgment predicates — the ONLY place they may live
+│   │   ├── Trace.lean        # ClauseId, Trace
+│   │   ├── Laws/
+│   │   │   ├── DeadBall.lean     # Law 20
+│   │   │   ├── NoBall.lean       # Law 21
+│   │   │   ├── Wide.lean         # Law 22
+│   │   │   ├── Runs.lean         # Laws 18–19 + extras
+│   │   │   └── Dismissal.lean    # Laws 32, 33, 38, 39
+│   │   ├── Rule.lean         # top-level `rule` decision function
+│   │   └── Theorems.lean     # meta-theorems (release gate)
+│   └── Main.lean             # CLI: Facts JSON on stdin → Result JSON on stdout
+├── ref_py/                   # independent Python reference implementation
+│   └── howzat_ref/
+├── engine/                   # Python orchestration
+│   ├── parser.py             # incident → Facts (OpenRouter, structured output)
+│   ├── kernel.py             # subprocess wrapper around the Lean CLI
+│   ├── certify.py            # writes + compiles per-query certificate
+│   ├── explain.py            # trace → prose via clause templates (no LLM)
+│   ├── loop.py               # needInfo dialogue loop
+│   └── config.py
+├── models/
+│   ├── facts.schema.json     # hand-written once to mirror Facts.lean, then frozen
+│   └── prompts/              # parser.md, baseline.md
+├── eval/
+│   ├── incidents.jsonl       # gold dataset
+│   ├── run_eval.py           # engine vs baseline, all metrics
+│   └── results/              # timestamped JSON + markdown reports
+├── app/
+│   └── demo.py               # Gradio demo (Hugging Face Spaces ready)
+├── tests/                    # pytest + hypothesis
+├── docs/
+│   ├── learning-log.md       # per-session notes: concepts, hardest bug, shareable insight
+│   └── screenshots.md        # moments to capture for the write-up
+├── scratch/                  # Lean lesson exercises (not part of the build)
+├── .github/workflows/ci.yml
+├── pyproject.toml
+└── .env.example
+```
+
+## 6. Core data model
+
+### Lean (source of truth)
+
+```lean
+inductive Delivery   | fair | noBall | wide
+inductive Dismissal  | bowled | caught | lbw | stumped | hitWicket
+                     | runOut | obstructing | hitBallTwice
+inductive Edition    | mcc2022 | mcc2026
+inductive Regime     | mccLaws            -- v0.1 supports this only
+
+structure Facts where
+  edition         : Edition := .mcc2026
+  delivery        : Option Delivery
+  appealedMode    : Option Dismissal
+  ballDeadBefore  : Option Bool           -- Law 20: was the ball already dead?
+  runsCompleted   : Option Nat
+  boundary        : Option (Fin 2)        -- none | 4 (0) | 6 (1)
+  oracle          : Oracle                -- judgment inputs, see Oracle.lean
+  -- extend per Law; every field optional
+
+inductive Result
+  | ruling (outcome : Outcome) (runs : RunBreakdown) (trace : Trace)
+  | needInfo (questions : List Question)   -- each tied to a Facts field
+  | judgmentCall (field : String) (trace : Trace)
+```
+
+`Oracle` holds facts that rest on the umpire's opinion, e.g. `fielderHadControl : Option Bool` or `batterOutOfGround : Option Bool`. Every oracle value that a ruling used is listed in the reply under **Assumptions**.
+
+### JSON interface (Lean CLI ⇄ Python)
+
+```bash
+echo '{"delivery":"noBall","appealedMode":"bowled"}' | lake exe howzat
+```
+```json
+{
+  "kind": "ruling",
+  "outcome": {"type": "notOut"},
+  "runs": {"bat": 0, "noBallPenalty": 1, "byes": 0, "total": 1},
+  "trace": ["L21.1", "L21.18"],
+  "edition": "mcc2026"
+}
+```
+
+`models/facts.schema.json` mirrors `Facts.lean`, and the parser's structured output is constrained to it. In v0.1 it is written by hand once and then frozen. Any change to `Facts.lean` must update the schema in the same commit, and a test checks that their field names match. A generator (`lake exe schema`) is on the roadmap.
+
+**Fallback interface.** If JSON parsing in Lean costs too much time, skip the CLI. Python writes each query as a small `.lean` file that defines the `Facts` value directly as a Lean term, evaluates `rule` on it, and proves the result in the same file. Verification is unchanged; only the transport differs.
+
+## 7. Tech stack
+
+| Layer | Choice | Notes |
+|---|---|---|
+| Formal kernel | **Lean 4** + Lake (no Mathlib in v0.1) | Fast builds; `decide`/`rfl` certificates |
+| Orchestration | Python 3.11+, `uv`, `pydantic`, `openai` SDK | SDK pointed at OpenRouter |
+| Parser | `openai/gpt-oss-120b` via **OpenRouter** | Open-weight; JSON-schema structured output |
+| Explainer | Python string templates keyed by clause ID | Deterministic; no LLM in v0.1 |
+| Second model (eval) | A Qwen3 instruct model via OpenRouter | Shows results aren't specific to one model |
+| Testing | `pytest`, `hypothesis` | Differential fuzzing Lean ⇄ `ref_py` |
+| Demo | Gradio | Deployable to Hugging Face Spaces |
+| CI | GitHub Actions + `leanprover/lean-action` | v0.1: Lean build only; full checks are stretch 4 |
+
+No GPU is needed: Lean runs on CPU, and models are called over the API.
+
+## 8. Quickstart
+
+```bash
+# 1. Lean
+curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh
+cd lean && lake build && lake exe theorems && cd ..
+
+# 2. Python
+uv sync
+cp .env.example .env            # set OPENROUTER_API_KEY
+
+# 3. Ask a question
+uv run python -m engine.loop "Bowler oversteps, ball hits off stump. Out?"
+
+# 4. Evaluate
+uv run python eval/run_eval.py --models openai/gpt-oss-120b qwen/<qwen3-model> --k 3
+
+# 5. Demo
+uv run python app/demo.py
+```
+
+`.env.example`:
+
+```
+OPENROUTER_API_KEY=
+OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
+PARSER_MODEL=openai/gpt-oss-120b
+PARSER_SAMPLES=3
+LEAN_PROJECT_DIR=./lean
+```
+
+## 9. Evaluation
+
+### Dataset: `eval/incidents.jsonl`
+
+30 incidents in v0.1 (40 if stretch 3 is done), **written by a human before the kernel is built**, at three difficulty levels: L1 means one Law involved, L2 two or three Laws interacting, L3 four or more Laws, or a judgment-call case. Aim for 10 per level, including at least 4 that should produce `needInfo` and 3 that should produce `judgmentCall`.
+
+```json
+{"id": "nb-007", "level": 2,
+ "incident": "Front-foot no ball. Batter slogs, top edge, caught at long-on inside the rope.",
+ "gold_facts": {"delivery": "noBall", "appealedMode": "caught"},
+ "gold_result": {"kind": "ruling", "outcome": {"type": "notOut"}, "runs": {"total": 1}},
+ "gold_clauses": ["L21.18"],
+ "notes": "Caught unavailable off a no ball."}
+```
+
+### Systems compared
+
+1. **Baseline:** the same LLM with the relevant Laws pasted into the prompt, chain-of-thought, final answer in JSON.
+2. **Howzat:** the full pipeline (parser → kernel → certificate → template explainer).
+
+### Metrics
+
+- RuleArena problem-level metrics: **Precision P(t)**, **Recall R(t)** over clause IDs, and **Accuracy Acc(t)** on the final ruling.
+- **Confidently-wrong rate:** a ruling returned without `needInfo`/`judgmentCall` that is wrong. *Target for Howzat: 0.*
+- **Abstention / clarification rate.**
+- **Error attribution** for every Howzat miss: `extraction` (wrong Facts) or `formalisation` (kernel disagrees with gold given gold facts).
+
+Run Howzat with `gold_facts` as input too. That isolates kernel correctness from extraction errors.
+
+Reports go to `eval/results/<timestamp>.md` with one table per model and the cost in USD.
+
+## 10. Development rules (humans and AI agents)
+
+These rules are binding for every contributor, including Claude Code.
+
+1. **Lean is the source of truth.** Python must never re-implement ruling logic outside `ref_py/`, and `ref_py/` must never import from or be generated from the Lean code. It is an independent check.
+2. **No escape hatches in the kernel.** `sorry`, `admit`, `axiom`, `native_decide`, `unsafe` and `partial def` are forbidden under `lean/Howzat/`. A pytest test scans for them.
+3. **Every branch cites a clause.** Each decision branch appends a `ClauseId` that exists in `laws/clauses.yaml`, and a pytest test checks this.
+4. **Judgment lives in `Oracle.lean` only.** Never encode an umpire-opinion fact as a derived computation.
+5. **`decide` must stay cheap.** Keep `Facts` finite and decidable so certificates compile in under 2 s each.
+6. **Schema and Lean stay in sync.** `models/facts.schema.json` changes in the same commit as any change to `Facts.lean`, and a test checks that their field names match.
+7. **Test-first for Laws.** A new clause lands with (a) at least one eval incident, (b) a unit test, and (c) the matching `ref_py` logic.
+8. **Release gate:** `lake build`, `lake exe theorems`, `pytest`, and the differential fuzz test (≥ 2,000 random `Facts`, zero disagreements) all pass.
+9. **Don't paste MCC text into the repo.** Use clause IDs and your own paraphrases; source PDFs stay in the git-ignored `laws/source/`.
+10. **Small, reviewable commits** with conventional messages (`feat(lean): Law 21.18 dismissal restrictions`).
+
+### Meta-theorems (`Theorems.lean`)
+
+Required for v0.1:
+
+- `noBall_restricts_dismissal`: on a no ball, the outcome is never out bowled, caught, LBW, stumped or hit wicket.
+- `wide_restricts_dismissal`: on a wide, the only possible dismissals are hit wicket, stumped, run out or obstructing.
+- `deadBall_no_dismissal`: if the ball was already dead, nobody can be out from that delivery (verify any exceptions against the text).
+- `noBall_penalty_always_scored`: a no ball always adds the no-ball penalty to the total, whatever else happens.
+
+Stretch 2:
+
+- `needInfo_only_on_live_path`: `needInfo` never asks for a field the ruling does not depend on.
+
+(Totality, meaning every `Facts` gets a `Result`, needs no theorem: Lean rejects non-total functions without `partial`, which is banned.)
+
+## 11. Milestones (4-day plan, about 6–7 hours a day)
+
+Each step is one focused Claude Code session. Don't start the next until its check passes. Lean concepts are taught just in time (see CLAUDE.md).
+
+| Day | Step | Work | End-of-step check |
+|---|---|---|---|
+| **Thu** | S0 Setup | Lean (elan) + VS Code extension, `uv`, OpenRouter key, repo with README + CLAUDE.md | `lake build` passes on the empty project |
+| | S1 Laws reading | Read Laws 20, 21, 22, 23, 32, 33, 38, 39 in the 2026 PDF; record clause IDs in `laws/clauses.yaml` | Every clause used in §4 has an ID, or is marked `status: verify` |
+| | S2 Eval set | 30 incidents in `eval/incidents.jsonl`, written by the human before any kernel code | 10 per level; ≥ 4 `needInfo`, ≥ 3 `judgmentCall` cases |
+| | S3 Types | `Types.lean`, `Facts.lean`, `Oracle.lean`, `Trace.lean` | `lake build` passes |
+| **Fri** | S4 Laws | `DeadBall`, `NoBall`, `Wide`, `Dismissal`, `Runs` modules + `Rule.lean` with clause-tagged trace | `#eval rule …` gives the gold answer on 5 hand-picked incidents |
+| | S5 Theorems | The 4 required meta-theorems in `Theorems.lean` | Proved; forbidden-token scan clean |
+| **Sat** | S6 Interface | Lean CLI (JSON in/out) and per-query certificate, or the fallback interface in §6 | Certificate compiles in < 2 s; a wrong claimed ruling fails to compile |
+| | S7 Gold check | Run every incident's `gold_facts` through the kernel | 30/30 match `gold_result` |
+| | S8 Cross-check | `ref_py` + hypothesis differential test | 2,000 random cases, 0 disagreements |
+| | S9 Parser (start) | OpenRouter client, structured output against `facts.schema.json` | Parses 5 incidents to valid `Facts` |
+| **Sun** | S10 Engine | k = 3 parser vote, needInfo loop, certificate step, template explainer | End-to-end CLI answers the §12 example |
+| | S11 Eval run | Baseline vs Howzat on 2 models; error attribution | Report in `eval/results/` with all §9 metrics and cost |
+| | S12 Ship | Gradio demo on Hugging Face Spaces, 90-s recording, results section in §13 | Public URL; results table filled in |
+| **Mon** | — | Outreach (send the write-up personally before posting publicly) | — |
+
+If time runs out by Saturday night, reduce runs to the no-ball and wide penalty only and keep every other step. If ahead of schedule, take the stretch goals in §4 in order.
+
+## 12. Example
+
+**Input**
+
+> Front-foot no ball. The batter misses and is stumped by the keeper. Then the batters scramble a bye. What's the result?
+
+**Output**
+
+> **VERDICT: Not out. 2 runs to the batting side (1 no-ball penalty + 1 bye).**
+>
+> 1. The delivery is a no ball, so the striker cannot be out stumped off it (Law 21, out from a no ball).
+> 2. The ball stays live after the no-ball call, so the bye counts (Law 21; byes under Law 23).
+> 3. The no-ball penalty is added whatever else happens (Law 21).
+>
+> **Facts used:** delivery = no ball · appeal = stumped · runs completed = 1 (bye)
+> **Assumptions:** none · **Edition:** MCC Laws 2026 · **Proof:** ✓ checked by the Lean kernel
+
+**Follow-up case:** "Ball hits the pad and goes for four, appeal for LBW" returns `judgmentCall` on LBW. Howzat then gives the runs both ways: leg byes of 4 if the umpire rules not out (and the batter attempted a stroke or tried to avoid the ball), and no runs if out.
+
+## 13. Roadmap
+
+- [ ] v0.1: scope in §4, eval report, demo
+- [ ] v0.1.x: stretch goals in §4 (2026 boundary catch, live-path theorem, 40 incidents, full CI)
+- [ ] v0.2: 2026 overthrow definition, hit wicket, obstructing, hit the ball twice, Law 36 LBW structure (oracle-driven), Law 41 penalty runs, Laws 30–31 (batter out of ground, appeals), `lake exe schema` generator
+- [ ] v0.2: optional LLM explainer with a validator that rejects any Law not in the trace
+- [ ] v0.2: RuleArena airline domain, to compare against published results
+- [ ] v0.3: regime overlays (ICC Test/ODI/T20I playing conditions, IPL)
+- [ ] v0.4: edition diffing (MCC2022 vs MCC2026) as a user-facing feature
+- [ ] v0.5: open-weight Lean prover models for meta-theorem search; fine-tuned parser
+- [ ] Results: *(filled in after S11)*
+
+## 14. References
+
+- MCC Laws of Cricket, 2017 Code, 4th edition (2026), in force from 1 Oct 2026: <https://www.lords.org/mcc/the-laws-of-cricket>
+- MCC, *Changes to the Laws for 2026* (summary of 73 changes)
+- Zhou et al., *RuleArena: A Benchmark for Rule-Guided Reasoning with LLMs in Real-World Scenarios*, arXiv 2412.08972
+- Pramaana Labs, *Introducing Referee ASI*: <https://pramaanalabs.ai/blog/introducing-referee-asi-a-formally-verified-fifa-referee-now-on-x>
+- Lean 4: <https://lean-lang.org> · Lake · `leanprover/lean-action`
+- OpenRouter API: <https://openrouter.ai/docs>
+
+## 15. Licence and disclaimers
+
+- Code: Apache-2.0 (see `LICENSE`).
+- The Laws of Cricket are © Marylebone Cricket Club. This repository contains clause references and original paraphrases only, not the Laws text.
+- Howzat is an independent research project. It is not affiliated with or endorsed by MCC, the ICC or Pramaana Labs, and its rulings are not official decisions.
