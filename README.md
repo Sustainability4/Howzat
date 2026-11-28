@@ -174,7 +174,7 @@ howzat/
 inductive Delivery   | fair | noBall | wide
 inductive Dismissal  | bowled | caught | lbw | stumped | hitWicket
                      | runOut | obstructing | hitBallTwice
-inductive Edition    | mcc2022 | mcc2026
+inductive Edition    | mcc2026          -- MCC 2017 Code, 4th edition (2026); v0.1 supports this only
 inductive Regime     | mccLaws            -- v0.1 supports this only
 
 structure Facts where
@@ -205,7 +205,7 @@ echo '{"delivery":"noBall","appealedMode":"bowled"}' | lake exe howzat
   "kind": "ruling",
   "outcome": {"type": "notOut"},
   "runs": {"bat": 0, "noBallPenalty": 1, "byes": 0, "total": 1},
-  "trace": ["L21.1", "L21.18"],
+  "trace": ["L21.17", "L21.14"],
   "edition": "mcc2026"
 }
 ```
@@ -271,7 +271,7 @@ LEAN_PROJECT_DIR=./lean
  "incident": "Front-foot no ball. Batter slogs, top edge, caught at long-on inside the rope.",
  "gold_facts": {"delivery": "noBall", "appealedMode": "caught"},
  "gold_result": {"kind": "ruling", "outcome": {"type": "notOut"}, "runs": {"total": 1}},
- "gold_clauses": ["L21.18"],
+ "gold_clauses": ["L21.17"],
  "notes": "Caught unavailable off a no ball."}
 ```
 

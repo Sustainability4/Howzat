@@ -1,0 +1,277 @@
+edition: mcc2026
+clauses:
+#------- Law 20 (Dead Ball) ------------
+  - id: L20.1.1
+    law: 20
+    title: "Ball is dead"
+    paraphrase: "The ball becomes dead when it is finally settled, a boundary is scored, a batter is dismissed, it lodges in a batter's or umpire's clothing, or in a few other listed cases."
+    used_for: [deadBall]
+    reviewer: rohan
+    status: verified
+  - id: L20.1.2
+    law: 20
+    title: "Settled Ball"
+    paraphrase: "The ball is settled when it is in the hands of the fielder, stationary on the ground, or when the umpire at the bowler's end determine its no more in play"
+    used_for: [deadBall]
+    reviewer: rohan
+    status: verified
+
+  # --- Law 18 (runs) ---
+  - id: L18.1.1
+    law: 18
+    title: "A run"
+    paraphrase: "A run counts each time the batters cross and both reach the other end while the ball is in play."
+    used_for: [runs, deadBall]
+    reviewer: rohan
+    status: verified
+
+  # --- Law 19 (boundaries) ---
+  - id: L19.6.2
+    law: 19
+    title: "Boundary allowances"
+    paraphrase: "Unless agreed otherwise before the toss, a Boundary 6 is worth 6 runs and a Boundary 4 is worth 4."
+    used_for: [runs]
+    reviewer: rohan
+    status: verified
+  - id: L19.7.1
+    law: 19
+    title: "Runs scored from boundaries"
+    paraphrase: "A six needs the ball to come off the bat and land beyond the boundary without touching the ground inside but it can touch a fielder and cross the boundary; every other boundary is a four."
+    used_for: [runs]
+    reviewer: rohan
+    status: verified
+  - id: L19.7.3
+    law: 19
+    title: "Runs scored from boundaries"
+    paraphrase: "On a boundary the batting side gets the larger of the boundary allowance or the runs already completed plus a run in progress if the batters had crossed before the coundary is scored."
+    used_for: [runs]
+    reviewer: rohan
+    status: verified
+
+  # --- Law 18  ---
+  - id: L18.8
+    law: 18
+    title: "Runs scored when a batter is dismissed"
+    paraphrase: "When a batter is out, penalty runs still count but no other runs do, except in the cases listed under this clause."
+    used_for: [runs, dismissal]
+    reviewer: rohan
+    status: verified
+  - id: L18.8.2
+    law: 18
+    title: "Runs scored when a batter is dismissed"
+    paraphrase: "If a batter is run out, the runs completed before the wicket was broken still count except in case the striker has a runner support."
+    used_for: [runs, dismissal]
+    reviewer: rohan
+    status: verified
+  - id: L18.9
+    law: 18
+    title: "Runs scored when the ball becomes dead other than at the fall of a wicket"
+    paraphrase: "If the ball becomes dead without a wicket falling, penalties count, plus runs completed and the run in progress if the batters had crossed."
+    used_for: [runs, deadBall]
+    reviewer: rohan
+    status: verified
+  - id: L18.10.1
+    law: 18
+    title: "Crediting of runs scored"
+    paraphrase: "If the ball was hit with the bat, runs go to the striker, except the no-ball penalty and any 5-run penalties."
+    used_for: [runs]
+    reviewer: rohan
+    status: verified
+  - id: L18.10.2
+    law: 18
+    title: "Crediting of runs scored"
+    paraphrase: "If the bat did not hit the ball, runs are extras; on a no ball only the one-run penalty is a no-ball extra and the rest are byes or leg byes."
+    used_for: [runs, noBall]
+    reviewer: rohan
+    status: verified
+
+  # --- Law 19 ---
+  - id: L19.7.2
+    law: 19
+    title: "Runs scored from boundaries"
+    paraphrase: "It is a four if the ball reaches the boundary after touching the ground inside, whether it was hit or not hit with the bat."
+    used_for: [runs]
+    reviewer: rohan
+    status: verified
+  - id: L19.7.5
+    law: 19
+    title: "Runs scored from boundaries"
+    paraphrase: "A boundary does not change any penalty runs either side is owed."
+    used_for: [runs]
+    reviewer: rohan
+    status: verified
+
+  # --- Law 21 (no ball) ---
+  - id: L21.5
+    law: 21
+    title: "Fair delivery - the feet"
+    paraphrase: "The bowler's back foot must land inside the return crease and some part of the front foot must land behind the popping crease and on the same side of the imaginary line joining the two middle stumps, or it is a no ball."
+    used_for: [noBall]
+    reviewer: rohan
+    status: verified
+  - id: L21.7
+    law: 21
+    title: "Ball bouncing more than once, rolling along the ground or landing off the pitch"
+    paraphrase: "It is a no ball if the delivery bounces more than once or rolls before the popping crease, or pitches off the pitch before reaching the line of the striker's wicket."
+    used_for: [noBall]
+    reviewer: rohan
+    status: verified
+  - id: L21.13
+    law: 21
+    title: "Ball not dead"
+    paraphrase: "Calling no ball does not make the ball dead, so play continues."
+    used_for: [noBall, deadBall]
+    reviewer: rohan
+    status: verified
+  - id: L21.14
+    law: 21
+    title: "Penalty for a No ball"
+    paraphrase: "A no ball adds a one-run penalty at once; it stands even if a batter is out and is added on top of every other run scored."
+    used_for: [noBall, runs]
+    reviewer: rohan
+    status: verified
+  - id: L21.15
+    law: 21
+    title: "Runs resulting from a No ball - how scored"
+    paraphrase: "The penalty is a no-ball extra; runs off the bat go to the striker, otherwise they are recorded as byes or leg byes."
+    used_for: [noBall, runs]
+    reviewer: rohan
+    status: verified
+  - id: L21.17
+    law: 21
+    title: "Out from a No ball"
+    paraphrase: "Off a no ball a batter can only be out hitting the ball twice, obstructing the field or run out."
+    used_for: [noBall, dismissal]
+    reviewer: rohan
+    status: verified
+
+  # --- Law 22 (wide) ---
+  - id: L22.1.1
+    law: 22
+    title: "Judging a Wide"
+    paraphrase: "The umpire calls wide on a delivery, not being a no ball, that they judge too wide of the striker to be hit with a normal stroke."
+    used_for: [wide, oracle]
+    reviewer: rohan
+    status: verified
+  - id: L22.5
+    law: 22
+    title: "Ball not dead"
+    paraphrase: "Calling wide does not make the ball dead, so play continues."
+    used_for: [wide, deadBall]
+    reviewer: rohan
+    status: verified
+  - id: L22.6
+    law: 22
+    title: "Penalty for a Wide"
+    paraphrase: "A wide adds a one-run penalty at once; it stands even if a batter is out and is added on top of every other run scored during the ball being in-play."
+    used_for: [wide, runs]
+    reviewer: rohan
+    status: verified
+  - id: L22.7
+    law: 22
+    title: "Runs resulting from a Wide - how scored"
+    paraphrase: "Every run completed off a wide, any boundary, and the penalty are all recorded as wides."
+    used_for: [wide, runs]
+    reviewer: rohan
+    status: verified
+  - id: L22.9
+    law: 22
+    title: "Out from a Wide"
+    paraphrase: "Off a wide a batter can only be out hit wicket, obstructing the field, run out or stumped."
+    used_for: [wide, dismissal]
+    reviewer: rohan
+    status: verified
+
+  # --- Law 23 (byes, leg byes) ---
+  - id: L23.1
+    law: 23
+    title: "Byes"
+    paraphrase: "If a non-wide delivery passes the striker without touching bat or body, runs completed or a boundary are byes; a no ball still adds its penalty."
+    used_for: [runs]
+    reviewer: rohan
+    status: verified
+  - id: L23.2.1
+    law: 23
+    title: "Leg byes"
+    paraphrase: "If the ball first hits the striker's body, runs count only if the umpire judges the striker tried to play the ball or tried to avoid getting hit by the ball."
+    used_for: [runs, oracle]
+    reviewer: rohan
+    status: verified
+
+  # --- Law 32 (bowled) ---
+  - id: L32.1.1
+    law: 32
+    title: "Out Bowled"
+    paraphrase: "The striker is out bowled if a delivery that is not a no ball breaks their wicket, even off their bat or body."
+    used_for: [dismissal]
+    reviewer: rohan
+    status: verified
+  - id: L32.2
+    law: 32
+    title: "Bowled to take precedence"
+    paraphrase: "If bowled applies, it is the dismissal given, even if another mode would also fit."
+    used_for: [dismissal]
+    reviewer: rohan
+    status: verified
+
+  # --- Law 33 (caught) ---
+  - id: L33.1
+    law: 33
+    title: "Out Caught"
+    paraphrase: "The striker is out caught if a delivery that is not a no ball touches the bat before any fielder and then a fielder takes a fair catch."
+    used_for: [dismissal]
+    reviewer: rohan
+    status: verified
+  - id: L33.3
+    law: 33
+    title: "Making a catch"
+    paraphrase: "A catch is complete only once the fielder has full control of both the ball and their own movement."
+    used_for: [dismissal, oracle]
+    reviewer: rohan
+    status: verified
+  - id: L33.4
+    law: 33
+    title: "No runs to be scored"
+    paraphrase: "When the striker is out caught, runs completed before the catch do not count, but penalty runs still stand."
+    used_for: [dismissal, runs]
+    reviewer: rohan
+    status: verified
+
+  # --- Law 38 (run out) ---
+  - id: L38.1
+    law: 38
+    title: "Out Run out"
+    paraphrase: "Either batter is run out if, while the ball is in play, they are out of their ground and a fielder fairly breaks their wicket, even off a no ball."
+    used_for: [dismissal, deadBall]
+    reviewer: rohan
+    status: verified
+  - id: L38.2.2.2
+    law: 38
+    title: "Batter not out Run out"
+    paraphrase: "Off a no ball, a striker who is out of their ground but not attempting a run is not run out if the keeper breaks the wicket."
+    used_for: [dismissal, noBall]
+    reviewer: rohan
+    status: verified
+
+  # --- Law 39 (stumped) ---
+  - id: L39.1.1
+    law: 39
+    title: "Out Stumped"
+    paraphrase: "On a delivery that is not a no ball, the striker is out stumped if they are out of their ground, not attempting a run, and the keeper alone breaks the wicket."
+    used_for: [dismissal]
+    reviewer: rohan
+    status: verified
+  - id: L39.1.2
+    law: 39
+    title: "Out Stumped"
+    paraphrase: "If stumped applies, it is given instead of run out."
+    used_for: [dismissal]
+    reviewer: rohan
+    status: verified
+  - id: L39.4
+    law: 39
+    title: "Runs scored"
+    paraphrase: "If the striker is stumped off a wide, the one-run wide penalty still stands."
+    used_for: [dismissal, wide, runs]
+    reviewer: rohan
+    status: verified

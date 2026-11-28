@@ -102,3 +102,107 @@ Smoke test: a file containing `#eval 2 + 2` should print `4` when you run `lean 
 
 **Shareable insight**
 - A Lean project pins its exact compiler version in a one-line file. A proof that checks today will check the same way on any machine that reads that file, which is part of what makes a "verified" ruling reproducible.
+
+---
+
+## 2026-11-27 (Fri) — S1 Laws reading ✅ complete
+
+**End-of-step check:** every clause used in README §4 has an ID in `laws/clauses.yaml`. 36 entries, all `status: verified` and `reviewer: rohan`, no duplicate IDs, every `used_for` value from the fixed set. ✅
+
+**What I did**
+- Read Laws 18–23, 32, 33, 38 and 39 in the 2026 PDF (`laws/source/`, git-ignored).
+- Wrote the Law 20 entries myself. Claude drafted the rest from the PDF as `status: verify`, and I checked each number, title and paraphrase against the PDF before marking it `verified`.
+
+**Concepts learned**
+- **YAML basics:** spaces not tabs, `- ` starts a list item, `key: value` needs a space after the colon (`law:20` broke the file), and text containing `:` goes in quotes.
+- **Work backwards from the kernel:** only record a clause if the kernel will branch on it, or the explainer will cite it. Most of Law 20 (injury, distractions, ball ceasing to be dead) is irrelevant to us.
+- **Cite the clause, not the sub-item:** cite the parent clause (`L20.1.1`, "the ball becomes dead when…") rather than one item in its list (`L20.1.1.5`, lodged in clothing).
+- **A fixed `used_for` vocabulary** (`deadBall | noBall | wide | runs | dismissal | oracle`) keeps the file checkable by a test.
+- **Judgment clauses are tagged `oracle`:** `L22.1.1` (judging a wide), `L23.2.1` (leg byes: did the striker try to play or avoid the ball?), `L33.3` (catch: full control). Howzat never infers these; it asks or returns `judgmentCall`.
+- **"No dismissal once dead" isn't in Law 20.** The Laws put "while the ball is in play" inside the dismissal and scoring Laws (`L38.1`, `L18.1.1`) instead.
+
+**Key rulings to remember**
+- Off a **no ball**: only hit the ball twice, obstructing and **run out** (`L21.17`). **Not stumped** (`L39.1.1` needs "not a no ball").
+- Off a **wide**: hit wicket, obstructing, run out and **stumped** (`L22.9`). The wide penalty stands even if the striker is stumped (`L39.4`).
+- The no-ball and wide penalties always stand, even when a batter is out (`L21.14`, `L22.6`).
+- Byes off a no ball are 1 no-ball extra plus the rest as byes (`L18.10.2`, `L23.1`).
+- On a boundary you get the larger of the allowance and the runs completed plus the run in progress if the batters had crossed (`L19.7.3`).
+- When a batter is out, only penalties count (`L18.8`), except that on a run out, runs completed before the wicket was broken count (`L18.8.2`).
+
+**Hardest bug and its fix**
+- *Bug:* the README used `L21.18` for "Out from a No ball", but in the 2026 PDF it's **`L21.17`**. The edition renumbered it. Left unfixed, every eval incident would have carried the wrong gold clause.
+- *Fix:* read IDs only from the 2026 PDF, never from memory or old notes, and corrected README §6 and §9.
+- *My own mistake in the end-of-step questions:* I cited `L39.4` (stumped off a **wide**) for a stumping off a **no ball**. The correct answer is `L21.17` (not out) + `L21.14` (1 run). This is the RuleArena "confusing similar rules" failure, happening to a human.
+
+**Shareable insight**
+- Even a careful human mixes up the no-ball and wide dismissal lists, the very confusion that trips up LLMs. That's the case for encoding them as separate, exhaustive Lean cases instead of relying on anyone's memory.
+
+---
+
+## 2026-11-28 (Sat) — S2 Eval set ✅ complete
+
+**End-of-step check:** `eval/incidents.jsonl` has 30 valid lines and no duplicate IDs: 10 at level 1, 10 at level 2 and 10 at level 3, with 5 `needInfo` (need at least 4) and 3 `judgmentCall` (need at least 3). Every `runs` total equals the sum of its parts, and every `gold_clauses` ID exists in `laws/clauses.yaml`. ✅
+
+**Who wrote what:** Claude drafted the 30 incident texts at my request, and I wrote every gold answer (`gold_facts`, `gold_result`, `gold_clauses`). Each line records this in `drafted_by`. README §9 still says incidents are "written by a human", so update that wording before the write-up.
+
+**Concepts learned**
+- **JSONL** means one JSON object per line. Each line must be valid JSON on its own: double quotes, no trailing commas, and no `|` (in my template it meant "pick one").
+- **The answer fields must be structured, not prose.** S7 feeds `gold_facts` straight into the kernel and compares `gold_result` with its output, and English sentences can't be compared.
+- **`gold_result` has three shapes**, one per `Result` kind:
+  - `ruling`: an outcome (`notOut`, or `out` with a mode and a batter) plus runs
+  - `needInfo`: a list of the missing facts
+  - `judgmentCall`: one oracle field. If the answer hinges on a second judgment (LBW, then leg byes), that goes in the `ifFalse` branch, which keeps `field` a single string as in README §6.
+- **`runs` always has all six keys** (`bat`, `noBallPenalty`, `wides`, `byes`, `legByes`, `total`), and `total` equals the sum of the other five.
+- **Leave out unknown facts instead of writing `null`.** A missing key becomes `none` in `Facts`, which is what triggers `needInfo`. One way of saying "unknown" means one code path.
+- **A stated fact isn't a judgment.** If the incident says "not attempting a run", that's `attemptingRun: false`. It's only an `oracle` input when the incident leaves it to the umpire's opinion.
+
+**Hardest bug and its fix**
+- *Bug:* key spellings drifted: `legbyes` vs `legByes`, `judgementCall` vs `judgmentCall`, `appealMode` vs `appealedMode`, `AttemptingRun` vs `attemptingRun`, `l23.2.1` vs `L23.2.1`.
+- *Why it matters:* JSON keys are case-sensitive, like Lean (`Bool` vs `bool`). In S7, one wrong capital makes the kernel treat a fact as missing, which gives a false `needInfo` with no error message.
+- *Fix:* a checker script that compares every key against a fixed list. Keep the field names identical between the incidents, `facts.schema.json` and `Facts.lean`.
+
+**Ruling I got wrong at first**
+- inc-25 (out of the crease, the keeper breaks the wicket): I thought "if it's a no ball, not out". But off a no ball, a batter **attempting a run** can still be run out (`L21.17`, `L38.2.2.2`), and off a wide, stumped is possible (`L22.9`). So it needs **two** missing facts: `delivery` and `attemptingRun`.
+
+**Shareable insight**
+- Writing the gold answers before any kernel code made me commit to what "correct" means. A system that can say "I need to know X" has to be tested on cases where X really is missing. 5 of my 30 incidents are designed so the right answer is a question, not a ruling.
+
+---
+
+## 2026-11-28 (Sat) — S3 Types ✅ complete (Lessons L2–L4)
+
+**End-of-step check:** `lake build` gives `Build completed successfully (20 jobs)`. `#eval ({} : Facts)` prints a `Facts` value with every field `none` (edition `mcc2026`, all oracle fields `none`). ✅
+
+**What I built** (`lean/Howzat/`, all inside `namespace Howzat`)
+- `Types.lean`: `Delivery` (fair, noBall, wide), `Dismissal` (all 8, including the out-of-scope ones), `Edition` (`mcc2026` only, per my decision; README §6 updated), `Regime` (`mccLaws`), and `Boundary` (`four`, `six`). I chose `Boundary` instead of the README's `Option (Fin 2)` because it's easier to read.
+- `Oracle.lean`: `fielderHadControl`, `strikerPlayedOrAvoided` and `lbwOut`, each `Option Bool := none`. This is the only place judgment facts may live (README §10 rule 4).
+- `Trace.lean`: `abbrev ClauseId := String` and `abbrev Trace := List ClauseId`.
+- `Facts.lean`: every field is `Option … := none`, except `edition := .mcc2026` and `oracle := {}`.
+- `lakefile.lean`: `leanOptions := #[⟨`autoImplicit, false⟩]`.
+
+**Concepts learned**
+- **L2 `inductive`** defines a new type that is exactly one of a fixed list of options.
+  - `deriving DecidableEq` gives `==`, and `decide` will need it in S5. Without it you get `failed to synthesize BEq …`.
+  - `deriving Repr` lets `#eval` print values. Lean 4.36 auto-derives `Repr` for `#eval`, but write it anyway, because a structure that contains the type needs it.
+- **L3 `structure`** groups several fields together.
+  - `:` means "has type", and `:=` means "defaults to".
+  - `{ p with runs := 50 }` makes a copy with one field changed. To update, build on the old value (`s.wickets + 1`) instead of hard-coding a number.
+- **L4 `Option`**: `some x` means known, and `none` means unknown. That's how Howzat says "the incident doesn't tell me", which leads to `needInfo`.
+  - ⚠ `getD 0` silently turns unknown into 0, which is the confidently-wrong behaviour we're avoiding. In the kernel, handle `none` explicitly with `match`.
+  - `Option α` gets `==` for free whenever `α` has it.
+- **`namespace Howzat … end Howzat`** keeps our names from clashing with other libraries. Outside the namespace you write `Howzat.Delivery`, or `open Howzat`.
+- **The library root (`Howzat.lean`) must import every file.** `Oracle.lean` had an error, but `lake build` was green because nothing imported it.
+
+**Hardest bug and its fix**
+- *Symptom:* in scratch, `def b : Ball := {delivery := some .noBall}` failed with `The expected type of '.noBall' could not be determined`.
+- *Cause:* `Delivery` wasn't defined in that file. But Lean didn't say "unknown identifier", because of **auto-bound implicits**: it silently turned the unknown name `Delivery` into a type parameter ("any type").
+- *Fix:* define the type first, and switch the feature off for the project (`autoImplicit false` in `lakefile.lean`).
+- *Payoff, the same day:* the typo `Options Delivery` in `Facts.lean` immediately gave a clear `Unknown identifier 'Options'` error instead of compiling silently.
+- *Smaller bugs:*
+  - `fielderHadControl := Option Bool := none` used `:=` where `:` belonged (`unexpected token ':='`).
+  - Deleting `Basic.lean` broke `Main.lean`, which used `hello` (`Unknown identifier 'hello'`).
+  - Unsaved files in VS Code (●) meant `lake build` saw old code. Turned on **File → Auto Save**.
+- *About `sorry` in errors:* when a line fails, Lean fills the gap with `sorry` and `#eval` refuses to run. Fix the first error, and don't use `#eval!`.
+
+**Shareable insight**
+- Lean's default "helpfulness" (auto-bound implicits) can make a typo look like valid code. In a project whose whole point is trust, I turned that convenience off on day one, so a misspelled type now fails loudly instead of compiling into something subtly wrong.

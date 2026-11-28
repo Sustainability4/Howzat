@@ -1,4 +1,4 @@
 import Howzat
 
 def main : IO Unit :=
-  IO.println s!"Hello, {hello}!"
+  IO.println s!"Howzat kernel: CLI coming in S6"
