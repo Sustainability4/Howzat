@@ -5,3 +5,6 @@ import Howzat.Types
 import Howzat.Facts
 import Howzat.Trace
 import Howzat.Oracle
+import Howzat.Laws.NoBall
+import Howzat.Laws.DeadBall
+import Howzat.Laws.Wide

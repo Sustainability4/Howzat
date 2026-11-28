@@ -20,4 +20,8 @@ inductive Boundary where
   |four|six
   deriving Repr, DecidableEq
 
+inductive BallState where
+  |live|dead|unclear
+  deriving Repr, DecidableEq
+
 end Howzat  --- Ending the namespace

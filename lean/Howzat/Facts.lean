@@ -8,7 +8,7 @@ structure Facts where
   oracle : Oracle := {}
   delivery : Option Delivery := none
   appealedMode : Option Dismissal := none
-  ballDeadBefore : Option Bool := none
+  ballDeadBefore : Option BallState := none
   runsCompleted : Option Nat := none
   boundary : Option Boundary := none
   attemptingRun : Option Bool := none
