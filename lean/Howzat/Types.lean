@@ -24,4 +24,8 @@ inductive BallState where
   |live|dead|unclear
   deriving Repr, DecidableEq
 
+inductive RunSource where
+  |bat|byes|legByes
+  deriving Repr, DecidableEq
+
 end Howzat  --- Ending the namespace

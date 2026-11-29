@@ -12,6 +12,7 @@ structure Facts where
   runsCompleted : Option Nat := none
   boundary : Option Boundary := none
   attemptingRun : Option Bool := none
+  runsFrom : Option RunSource := none
 
   deriving Repr, DecidableEq
 

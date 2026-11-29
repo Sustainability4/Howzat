@@ -8,3 +8,5 @@ import Howzat.Oracle
 import Howzat.Laws.NoBall
 import Howzat.Laws.DeadBall
 import Howzat.Laws.Wide
+import Howzat.Laws.Dismissal
+import Howzat.Runs
