@@ -206,3 +206,38 @@ Smoke test: a file containing `#eval 2 + 2` should print `4` when you run `lean 
 
 **Shareable insight**
 - Lean's default "helpfulness" (auto-bound implicits) can make a typo look like valid code. In a project whose whole point is trust, I turned that convenience off on day one, so a misspelled type now fails loudly instead of compiling into something subtly wrong.
+
+---
+
+## 2026-11-29 (Sun) → 2026-12-01 (Tue): S4 Laws ✅ check passed (Lessons L5–L8)
+
+**End-of-step check:** `lake build` gives `Build completed successfully (38 jobs)`. `#eval rule …` matches `gold_result` on all 5 hand-picked incidents. ✅
+
+| Incident | Kernel says | Gold |
+|---|---|---|
+| inc-01 no ball, 0 run | notOut, noBallPenalty 1 (total 1) | ✅ |
+| inc-05 fair, bowled | out bowled, 0 | ✅ |
+| inc-15 wide to the boundary | notOut, wides 5 | ✅ |
+| inc-16 no ball hit for six | notOut, bat 6 + noBallPenalty 1 = 7 | ✅ |
+| inc-18 no ball, 1 bye | notOut, noBallPenalty 1 + byes 1 = 2 | ✅ |
+
+**What I built** (`lean/Howzat/Laws/`)
+- `DeadBall.lean`: `ballState` (L20.1.1). An unknown `ballDeadBefore` is presumed live.
+- `NoBall.lean` / `Wide.lean`: `allowedOnNoBall` (L21.17) and `allowedOnWide` (L22.9) list all 8 dismissal modes, plus the penalty functions.
+- `Dismissal.lean`: a `Verdict` per mode (caught → `oracle.fielderHadControl`, LBW → `oracle.lbwOut`, stumped → `attemptingRun`, run out → L38.2.2.2). Then `dismissalVerdict` checks ball state → delivery → whether the mode is allowed → the mode itself.
+- `Runs.lean` (moved from `Howzat/` into `Laws/`): the `Runs` structure, `Runs.total` (adding only, never subtracting), boundary allowance (L19.6.2), larger of allowance and runs run (L19.7.3), and `allocate` for fair, no ball and wide.
+- `Rule.lean`: `Outcome`, `Result` (`ruling | needInfo | judgmentCall`) and `rule`, which works in steps: ball state → delivery → appeal → runs rule (out → L18.8, run out → L18.8.2, not out → runs scored) → `award` (leg byes ask the oracle, L23.2.1).
+
+**Concepts learned**
+- **L5 `def` + `match`:** listing every constructor means Lean refuses to compile a forgotten case. `allowedOnNoBall` can't silently skip `hitWicket`.
+- **L6 `if` and `Bool` vs `Prop`:** `allowedOnNoBall m` returns a `Bool`, so it can sit in an `if` directly.
+- **L7 `List` and the trace:** each step appends its clause IDs with `++`, so the trace records the path the decision took.
+- **L8 composing functions:** each step either produces a value or passes `needInfo` / `judgmentCall` through unchanged (scratch: `baseFare → withBag → withMember`). This is how `appealStep` passes on a `needInfo` from `dismissalVerdict` without ever guessing.
+- **Pairs (`Nat × Trace`)** and `let (r, tr) := …` return a value and its clause citations together.
+- **Presumptions are explicit, not hidden:** `runsFrom = none` is presumed to mean off the bat, and a boundary with no runs mentioned is presumed to mean 0 completed. Each one is a named function (`sourceOf`, `completedRuns`), so the explainer can list it under "Assumptions".
+
+**Hardest bug and its fix**
+- _Rohan to fill in._
+
+**Shareable insight**
+- A rules engine that can't guess has to pass "I don't know" up through every layer. In Lean that's one `match` arm per step (`| .needInfo xs => .needInfo xs`), and because the match must be exhaustive, no step can quietly swallow a missing fact.

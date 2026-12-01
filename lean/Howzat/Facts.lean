@@ -13,6 +13,7 @@ structure Facts where
   boundary : Option Boundary := none
   attemptingRun : Option Bool := none
   runsFrom : Option RunSource := none
+  runOutBatter : Option Batter := none   -- only asked for when the appeal is run out
 
   deriving Repr, DecidableEq
 

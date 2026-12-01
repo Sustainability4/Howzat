@@ -9,4 +9,5 @@ import Howzat.Laws.NoBall
 import Howzat.Laws.DeadBall
 import Howzat.Laws.Wide
 import Howzat.Laws.Dismissal
-import Howzat.Runs
+import Howzat.Laws.Runs
+import Howzat.Laws.Rule

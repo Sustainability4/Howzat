@@ -28,4 +28,9 @@ inductive RunSource where
   |bat|byes|legByes
   deriving Repr, DecidableEq
 
+-- Which batter is out. Only a run out can dismiss the non-striker in v0.1 (L38.1: "either batter")
+inductive Batter where
+  |striker|nonStriker
+  deriving Repr, DecidableEq
+
 end Howzat  --- Ending the namespace

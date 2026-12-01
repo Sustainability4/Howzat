@@ -1,78 +1,111 @@
 -- appealedMode = some m means the physical event for mode m happened: the wicket was broken, the catch was taken, or the ball hit the pad. The kernel decides only whether the laws make it out
+-- For stumped the event is: the keeper alone put the wicket down while the striker was out of their ground.
+-- Whether that is "stumped" or "run out" depends on attemptingRun (L39.1.1), so the kernel decides the mode.
 
 import Howzat.Types
 import Howzat.Facts
-import Howzat.Laws.DeadBall
+import Howzat.Trace
 import Howzat.Laws.NoBall
 import Howzat.Laws.Wide
 
 namespace Howzat
 
+-- What the dismissal step decides. `out` carries the mode actually given,
+-- because a stumping appeal can become a run out. Every branch carries its clauses.
 inductive Verdict where
-  |out|notOut|needInfo (fields : List String)|judgement (field : String)
+  | out (mode : Dismissal) (trace : Trace)
+  | notOut (trace : Trace)
+  | needInfo (fields : List String)
+  | judgmentCall (field : String) (trace : Trace)
   deriving Repr, DecidableEq
+
+-- Put clause c in front of whatever the verdict already cites
+def Verdict.cite (c : ClauseId) (v : Verdict) : Verdict :=
+  match v with
+  | .out m t            => .out m (c :: t)
+  | .notOut t           => .notOut (c :: t)
+  | .needInfo xs        => .needInfo xs
+  | .judgmentCall fld t => .judgmentCall fld (c :: t)
 
 -- L33.1, L33.3 : was the catch completed with control? Umpire's judgement -> oracle
 def caughtVerdict (f : Facts) : Verdict :=
   match f.oracle.fielderHadControl with
-  | none   => Verdict.judgement "oracle.fielderHadControl"
-  | some true => Verdict.out
-  | some false => Verdict.notOut
+  | none       => .judgmentCall "oracle.fielderHadControl" ["L33.1", "L33.3"]
+  | some true  => .out .caught ["L33.1", "L33.3"]
+  | some false => .notOut ["L33.3"]
 
--- We haven't written a clause for LBW
+-- LBW logic is out of scope (README §4): always the oracle's call. No clause recorded for Law 36.
 def lbwVerdict (f : Facts) : Verdict :=
   match f.oracle.lbwOut with
-  | none => Verdict.judgement "oracle.lbwOut"
-  | some true => Verdict.out
-  | some false => Verdict.notOut
+  | none       => .judgmentCall "oracle.lbwOut" []
+  | some true  => .out .lbw []
+  | some false => .notOut []
 
--- L39.1.1 : stumped only if the striker is not attempting a run
-def stumpedVerdict (f : Facts) : Verdict :=
+-- L39.1.1 : stumped only if the striker is NOT attempting a run and it is not a no ball.
+-- Attempting a run → the same event is a run out instead (L38.1), possible off any delivery.
+def stumpedVerdict (f : Facts) (d : Delivery) : Verdict :=
   match f.attemptingRun with
-  | none => Verdict.needInfo ["attemptingRun"]
-  | some true => Verdict.notOut
-  | some false => Verdict.out
+  | none       => .needInfo ["attemptingRun"]
+  | some true  => .out .runOut ["L39.1.1", "L38.1"]
+  | some false =>
+    match d with
+    | .noBall => .notOut ["L39.1.1"]
+    | _       => .out .stumped ["L39.1.1"]
 
 -- L38.2.2.2 : off a no ball, striker not attempting to run is not run out (keeper alone)
 -- L38.1 : otherwise run out
+def runOutVerdict (f : Facts) (d : Delivery) : Verdict :=
+  match d, f.attemptingRun with
+  | .noBall, none       => .needInfo ["attemptingRun"]
+  | .noBall, some false => .notOut ["L38.2.2.2"]
+  | _,       _          => .out .runOut ["L38.1"]
 
-def runOutVerdict (f : Facts) : Verdict :=
-  match f.delivery, f.attemptingRun with
-  | some .noBall , some false => Verdict.notOut
-  | _ , _ => Verdict.out
-
--- the mode itself
-def modeVerdict (f : Facts) (m : Dismissal) : Verdict :=
+-- The mode itself
+def modeVerdict (f : Facts) (d : Delivery) (m : Dismissal) : Verdict :=
   match m with
-  | .bowled => Verdict.out
-  | .caught => caughtVerdict f
-  | .lbw => lbwVerdict f
-  | .stumped => stumpedVerdict f
-  | .runOut => runOutVerdict f
-  | .hitWicket => Verdict.judgement "outOfScope"
-  | .obstructing => Verdict.judgement "outOfScope"
-  | .hitBallTwice => Verdict.judgement "outOfScope"
+  | .bowled       => .out .bowled ["L32.1.1"]
+  | .caught       => caughtVerdict f
+  | .lbw          => lbwVerdict f
+  | .stumped      => stumpedVerdict f d
+  | .runOut       => runOutVerdict f d
+  | .hitWicket    => .judgmentCall "outOfScope" []
+  | .obstructing  => .judgmentCall "outOfScope" []
+  | .hitBallTwice => .judgmentCall "outOfScope" []
 
--- Delivery types that allow this mode
-def deliveryVerdict (f : Facts) (d : Delivery) (m : Dismissal) : Verdict :=
+-- Ball is live and the delivery is known: does the delivery allow this mode?
+def dismissalVerdict (f : Facts) (d : Delivery) (m : Dismissal) : Verdict :=
   match d with
-  | .fair => modeVerdict f m
-  | .noBall => if allowedOnNoBall m then modeVerdict f m else Verdict.notOut
-  | .wide => if allowedOnWide m then modeVerdict f m else Verdict.notOut
+  | .fair   => modeVerdict f d m
+  | .noBall =>
+    match m with
+    | .stumped => (stumpedVerdict f d).cite "L21.17"   -- may still be a run out
+    | _ => if allowedOnNoBall m then (modeVerdict f d m).cite "L21.17" else .notOut ["L21.17"]
+  | .wide   => if allowedOnWide m then (modeVerdict f d m).cite "L22.9" else .notOut ["L22.9"]
 
-def dismissalVerdict (f : Facts) (m : Dismissal) : Verdict :=
-  match ballState f with
-  | .dead => Verdict.notOut
-  | .unclear => Verdict.needInfo ["ballDeadBefore"]
-  | .live =>
-    match f.delivery with
-    | none => Verdict.needInfo ["delivery"]
-    | some d => deliveryVerdict f d m
+-- needInfo helpers
+def missingOf (v : Verdict) : List String :=
+  match v with
+  | .needInfo xs => xs
+  | _            => []
 
-#eval dismissalVerdict { delivery := some .noBall } .stumped        -- notOut
-#eval dismissalVerdict { delivery := some .fair } .bowled           -- out
-#eval dismissalVerdict { delivery := some .fair } .caught           -- judgement
-#eval dismissalVerdict { delivery := some .wide } .stumped          -- needInfo ["attemptingRun"]
-#eval dismissalVerdict { ballDeadBefore := some .dead } .bowled     -- notOut
+-- xs, then the ys not already in xs
+def mergeMissing (xs ys : List String) : List String :=
+  xs ++ ys.filter (fun y => !xs.contains y)
+
+-- Delivery unknown: what else would the appeal need, whatever the delivery turns out to be?
+def appealMissing (f : Facts) : List String :=
+  match f.appealedMode with
+  | none   => []
+  | some m =>
+    mergeMissing (missingOf (dismissalVerdict f .fair m))
+      (mergeMissing (missingOf (dismissalVerdict f .noBall m))
+                    (missingOf (dismissalVerdict f .wide m)))
+
+#eval dismissalVerdict {} .noBall .bowled                               -- notOut ["L21.17"]
+#eval dismissalVerdict {} .fair .bowled                                 -- out bowled ["L32.1.1"]
+#eval dismissalVerdict {} .fair .caught                                 -- judgmentCall fielderHadControl
+#eval dismissalVerdict {} .wide .stumped                                -- needInfo ["attemptingRun"]
+#eval dismissalVerdict { attemptingRun := some true } .noBall .stumped  -- out runOut (stumping became run out)
+#eval appealMissing { appealedMode := some .stumped }                   -- ["attemptingRun"]
 
 end Howzat
