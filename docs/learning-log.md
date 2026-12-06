@@ -241,3 +241,34 @@ Smoke test: a file containing `#eval 2 + 2` should print `4` when you run `lean 
 
 **Shareable insight**
 - A rules engine that can't guess has to pass "I don't know" up through every layer. In Lean that's one `match` arm per step (`| .needInfo xs => .needInfo xs`), and because the match must be exhaustive, no step can quietly swallow a missing fact.
+
+---
+
+## 2026-12-06 (Sun): S5 Theorems ✅ check passed (Lessons L9–L12)
+
+**End-of-step check:** `lake build` gives `Build completed successfully (41 jobs)`. All 4 required meta-theorems are proved, and `#print axioms` shows only Lean's standard `[propext, Classical.choice, Quot.sound]` for each. The forbidden-token scan over `lean/Howzat/` is clean. ✅
+
+**Who wrote it:** at Rohan's request, Claude wrote `lean/Howzat/Theorems.lean`. Rohan wrote the plain-English statements first (scratch/Lesson09) and reviewed the result.
+
+**What was built** (`lean/Howzat/Theorems.lean`, imported from `Howzat.lean`)
+- `noBall_restricts_dismissal` (L21.17): if `rule` gives "out" on a no ball, the mode is never bowled, caught, LBW, stumped or hit wicket.
+- `wide_restricts_dismissal` (L22.9): if `rule` gives "out" on a wide, the mode is hit wicket, stumped, run out or obstructing.
+- `deadBall_no_dismissal` (L20.1.1): if the ball was already dead, every ruling is not out.
+- `noBall_penalty_always_scored` (L21.14): on a no ball, unless the ball was already dead, every ruling has `noBallPenalty = 1`.
+- These are built from helper lemmas, one per layer of `rule`: `award` → `notOutRuns` / `runOutRuns` / `outRuns` → `appealStep` → `rule`. Each lemma says what that layer can and can't return.
+
+**Concepts learned**
+- **L9 theorem vs example:** a theorem is a statement plus a proof that Lean checks. `example` is the same thing without a name.
+- **L10 `rfl` / `decide`:** these work for one concrete value, but our theorems are about *every* `Facts`, so they need tactics.
+- **L11 tactics:** `cases h : x` splits on every possible value of `x` and remembers which one it is. `simp [defs] at h` unfolds definitions and simplifies. If `h` becomes `False` (e.g. `.needInfo _ = .ruling _ _ _`), that case is impossible and closes itself.
+- **L12 banned escape hatches:** `sorry` and `axiom` let you assume something without proving it. `native_decide` trusts compiled code instead of the kernel (`#print axioms` shows `Lean.ofReduceBool`). A `partial def` can't be reasoned about at all. `#print axioms <name>` is how you audit what a proof really rests on.
+- **Hypotheses matter:** the no-ball penalty theorem is false without `ballDeadBefore ≠ some .dead`, because a dead ball scores nothing. Writing the statement in English first (Lesson09) caught this before any Lean was written.
+
+**Hardest bug and its fix**
+- *Symptom:* `split at h` on `award` left goals like `⊢ r✝.noBallPenalty = 1` that couldn't be solved, because `r✝` had no connection to anything.
+- *Cause:* `let (r, tr) := penaltyOnly d` is really a hidden `match`. `split` cut it apart and lost the link between `r✝` and `penaltyOnly d`.
+- *Fix:* don't split blindly. Use `cases hsrc : sourceOf f`, then `simp [hsrc, penaltyOnly, …] at h`, which computes the actual runs. Same lesson for `dismissalVerdict`: case on the input (`f.attemptingRun`, the mode), not on the `match`.
+- *Smaller one:* the forbidden-token scan flagged a *comment* that said "no sorry / axiom". The scan is literal, so the comment was reworded.
+
+**Shareable insight**
+- "On a no ball you can't be out bowled" was never tested on a few examples. It's proved for every possible set of facts, including combinations nobody would think to test. And `#print axioms` shows that the proof relies on nothing except Lean's own core logic.

@@ -11,3 +11,4 @@ import Howzat.Laws.Wide
 import Howzat.Laws.Dismissal
 import Howzat.Laws.Runs
 import Howzat.Laws.Rule
+import Howzat.Theorems
