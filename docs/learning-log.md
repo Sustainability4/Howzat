@@ -272,3 +272,44 @@ Smoke test: a file containing `#eval 2 + 2` should print `4` when you run `lean 
 
 **Shareable insight**
 - "On a no ball you can't be out bowled" was never tested on a few examples. It's proved for every possible set of facts, including combinations nobody would think to test. And `#print axioms` shows that the proof relies on nothing except Lean's own core logic.
+
+---
+
+## 2026-12-06 (Sun): S6 Interface, in progress (Lessons L13–L14, L15 next)
+
+**Status:** the JSON CLI works. The per-query certificate is measured, and its 2 s budget is now met. The certificate generator (L15) is next.
+
+**What was built** (Claude wrote these at Rohan's request: "write it")
+- `lean/Main.lean`: the CLI. It reads one `Facts` JSON object on stdin and prints one `Result` JSON object on stdout (exit 0). For bad input it prints `{"error": …}` (exit 1), so Python always gets JSON back.
+  - **It refuses unknown keys**, including inside `oracle`. The allowed list is computed as the keys of `toJson ({} : Facts)`, so it can't drift from `Facts.lean`.
+- `lean/Howzat/Json.lean`: the `ToJson` / `FromJson` instances, kept *outside* the kernel with `deriving instance … for …`. Only `Main.lean` imports it.
+- Tested: no ball + bowled appeal → `ruling notOut` with penalty 1. Stumped appeal with no delivery → `needInfo`. A typo like `"runFrom"` or `oracle.lbwOt` → `error: unknown fields`. Missing `edition` → error.
+
+**Concepts learned**
+- **L13 `IO` / `main`:** use `←` to run an action that touches the outside world, and `:=` for a plain value. `line.trimAscii.toNat?` returns an `Option Nat`, so bad input becomes `needInfo`, not 0. (`String.trim` doesn't exist in Lean 4.36. It's now `trimAscii`, which returns a `String.Slice`.)
+- **L14 JSON:**
+  - Constructors become strings (`"noBall"`), and `Result` constructors become keys (`{"needInfo": …}`).
+  - **A missing `Option` field decodes to `none`.**
+  - **JSON decoding ignores Lean defaults.** `edition : Edition := .mcc2026` is still *required* in JSON (`no inductive tag found`).
+  - **Unknown keys are silently ignored.**
+- **`do` works for `Except` too:** each `←` either unwraps `.ok` or stops and passes the `.error` up. `throw` raises an error. `main : IO UInt32` returns an exit code.
+- **Typos plus presumptions mean confident wrong rulings.** A misspelled key becomes `none`. For most fields that just gives `needInfo` (safe). But `runsFrom` (presumed bat), `ballDeadBefore` (presumed live) and `attemptingRun` (presumed not running) would give a wrong ruling with nothing to flag it. So the CLI rejects unknown keys.
+
+**Hardest bug and its fix**
+- *Symptom:* a certificate (`import Howzat` + `example : rule {…} = … := by decide`) took **3.5 s** against the 2 s budget.
+- *Diagnosis (timed on this machine):*
+
+| Part | Time |
+|---|---|
+| Starting `lean` | 0.75 s |
+| `lake env` wrapper | +1.2 s |
+| `import Lean` (pulled into the kernel by the JSON deriving) | +1.6 s |
+| The `decide` proof itself | ≈ 0.05 s |
+
+- *Fix:*
+  1. Move the JSON deriving out of the kernel into `Howzat/Json.lean`, so certificates never load Lean's library.
+  2. Have Python call `lean` directly with `LEAN_PATH` set (read once from `lake env printenv LEAN_PATH`).
+- *After:* **0.78 s** via direct `lean`. A true claim exits 0 and a false claim exits 1 (`decide proved that the proposition … is false`). Via `lake env` it's 2.0 s, right on the limit, so `certify.py` must use direct `lean`.
+
+**Shareable insight**
+- When we timed it, checking the proof took 0.05 s, and the other 3.45 s went on loading code. Splitting the JSON plumbing out of the rules kernel fixed the speed. It also means the code a certificate relies on is now only the cricket rules, nothing else.
