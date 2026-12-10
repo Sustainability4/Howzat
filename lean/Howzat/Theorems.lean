@@ -37,7 +37,9 @@ theorem notOutRuns_outcome {f : Facts} {d : Delivery} {t tr : Trace} {o : Outcom
   unfold notOutRuns at h
   split at h
   · simp at h
-  · exact award_outcome h
+  · split at h
+    · simp at h
+    · exact award_outcome h
 
 -- Not out on a no ball: the penalty is there.
 theorem notOutRuns_noBall_penalty {f : Facts} {t tr : Trace} {o : Outcome} {r : Runs}
@@ -45,7 +47,9 @@ theorem notOutRuns_noBall_penalty {f : Facts} {t tr : Trace} {o : Outcome} {r : 
   unfold notOutRuns at h
   split at h
   · simp at h
-  · exact award_noBall_penalty h
+  · split at h
+    · simp at h
+    · exact award_noBall_penalty h
 
 -- Run out: the outcome is a run out (of some batter).
 theorem runOutRuns_outcome {f : Facts} {d : Delivery} {t tr : Trace} {o : Outcome} {r : Runs}
@@ -123,6 +127,17 @@ theorem appealStep_noBall_penalty {f : Facts} {o : Outcome} {r : Runs} {t : Trac
     | needInfo xs => simp [hv] at h
     | judgmentCall fld t' => simp [hv] at h
 
+-- If the ball was already dead, any ruling is not out, with only the delivery's penalty.
+theorem deadRuling_ruling {f : Facts} {o : Outcome} {r : Runs} {t : Trace}
+    (h : deadRuling f = .ruling o r t) :
+    o = .notOut ∧ ∃ d, f.delivery = some d ∧ r = (penaltyOnly d).1 := by
+  unfold deadRuling at h
+  split at h
+  · simp at h
+  · rename_i d hd
+    simp at h
+    exact ⟨h.1.symm, d, hd, h.2.1.symm⟩
+
 -- If `rule` gives a ruling and the ball was not dead, it came from the appeal step.
 theorem rule_live {f : Facts} {d : Delivery} {o : Outcome} {r : Runs} {t : Trace}
     (hd : f.delivery = some d) (hs : ballState f ≠ .dead)
@@ -160,7 +175,8 @@ theorem noBall_restricts_dismissal
   cases hs : ballState f
   · obtain ⟨m', t', hv⟩ := appealStep_out (rule_live hd (by simp [hs]) h)
     simp [noBall_verdict_out hv]
-  · simp [rule, hs] at h
+  · simp only [rule, hs] at h
+    exact absurd (deadRuling_ruling h).1 (by simp)
   · obtain ⟨m', t', hv⟩ := appealStep_out (rule_live hd (by simp [hs]) h)
     simp [noBall_verdict_out hv]
 
@@ -173,7 +189,8 @@ theorem wide_restricts_dismissal
   cases hs : ballState f
   · obtain ⟨m', t', hv⟩ := appealStep_out (rule_live hd (by simp [hs]) h)
     rcases wide_verdict_out hv with h1 | h1 <;> simp [h1]
-  · simp [rule, hs] at h
+  · simp only [rule, hs] at h
+    exact absurd (deadRuling_ruling h).1 (by simp)
   · obtain ⟨m', t', hv⟩ := appealStep_out (rule_live hd (by simp [hs]) h)
     rcases wide_verdict_out hv with h1 | h1 <;> simp [h1]
 
@@ -183,19 +200,24 @@ theorem deadBall_no_dismissal
     (hb : f.ballDeadBefore = some .dead)
     (h : rule f = .ruling o r t) :
     o = .notOut := by
-  simp [rule, ballState, hb] at h
-  exact h.1.symm
+  simp only [rule, ballState, hb] at h
+  exact (deadRuling_ruling h).1
 
--- L21.14: on a live no ball, every ruling includes the 1-run no-ball penalty.
+-- L21.14: on a no ball, every ruling includes the 1-run no-ball penalty,
+-- even if the ball later became dead (the penalty is awarded the moment no ball is called).
 theorem noBall_penalty_always_scored
     (f : Facts) (o : Outcome) (r : Runs) (t : Trace)
     (hd : f.delivery = some .noBall)
-    (hb : f.ballDeadBefore ≠ some .dead)
     (h : rule f = .ruling o r t) :
     r.noBallPenalty = 1 := by
-  have hs : ballState f ≠ .dead := by
-    unfold ballState; split <;> simp_all
-  exact appealStep_noBall_penalty (rule_live hd hs h)
+  cases hs : ballState f
+  · exact appealStep_noBall_penalty (rule_live hd (by simp [hs]) h)
+  · simp only [rule, hs] at h
+    obtain ⟨_, d, hd', hr⟩ := (deadRuling_ruling h)
+    rw [hd] at hd'
+    cases hd'
+    simp [hr, penaltyOnly]
+  · exact appealStep_noBall_penalty (rule_live hd (by simp [hs]) h)
 
 -- Release gate: each line must list no axioms beyond propext / Classical.choice / Quot.sound.
 #print axioms noBall_restricts_dismissal

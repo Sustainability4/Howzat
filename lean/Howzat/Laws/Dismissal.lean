@@ -1,6 +1,8 @@
 -- appealedMode = some m means the physical event for mode m happened: the wicket was broken, the catch was taken, or the ball hit the pad. The kernel decides only whether the laws make it out
 -- For stumped the event is: the keeper alone put the wicket down while the striker was out of their ground.
 -- Whether that is "stumped" or "run out" depends on attemptingRun (L39.1.1), so the kernel decides the mode.
+-- For runOut the event is: a fielder broke a batter's wicket while that batter was out of their ground,
+-- and it was NOT the keeper alone breaking the striker's wicket (that event is a "stumped" appeal).
 
 import Howzat.Types
 import Howzat.Facts
@@ -43,22 +45,21 @@ def lbwVerdict (f : Facts) : Verdict :=
 
 -- L39.1.1 : stumped only if the striker is NOT attempting a run and it is not a no ball.
 -- Attempting a run → the same event is a run out instead (L38.1), possible off any delivery.
+-- L38.2.2.2 : off a no ball, a striker not attempting a run whose wicket the keeper alone breaks
+-- is not run out either, so that case is not out.
 def stumpedVerdict (f : Facts) (d : Delivery) : Verdict :=
   match f.attemptingRun with
   | none       => .needInfo ["attemptingRun"]
   | some true  => .out .runOut ["L39.1.1", "L38.1"]
   | some false =>
     match d with
-    | .noBall => .notOut ["L39.1.1"]
+    | .noBall => .notOut ["L39.1.1", "L38.2.2.2"]
     | _       => .out .stumped ["L39.1.1"]
 
--- L38.2.2.2 : off a no ball, striker not attempting to run is not run out (keeper alone)
--- L38.1 : otherwise run out
-def runOutVerdict (f : Facts) (d : Delivery) : Verdict :=
-  match d, f.attemptingRun with
-  | .noBall, none       => .needInfo ["attemptingRun"]
-  | .noBall, some false => .notOut ["L38.2.2.2"]
-  | _,       _          => .out .runOut ["L38.1"]
+-- L38.1 : run out, off any delivery, whether or not a run is being attempted.
+-- The only no-ball exception (L38.2.2.2: striker, keeper alone) is a "stumped" appeal, handled above.
+def runOutVerdict : Verdict :=
+  .out .runOut ["L38.1"]
 
 -- The mode itself
 def modeVerdict (f : Facts) (d : Delivery) (m : Dismissal) : Verdict :=
@@ -67,7 +68,7 @@ def modeVerdict (f : Facts) (d : Delivery) (m : Dismissal) : Verdict :=
   | .caught       => caughtVerdict f
   | .lbw          => lbwVerdict f
   | .stumped      => stumpedVerdict f d
-  | .runOut       => runOutVerdict f d
+  | .runOut       => runOutVerdict
   | .hitWicket    => .judgmentCall "outOfScope" []
   | .obstructing  => .judgmentCall "outOfScope" []
   | .hitBallTwice => .judgmentCall "outOfScope" []

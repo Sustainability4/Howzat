@@ -177,19 +177,31 @@ inductive Dismissal  | bowled | caught | lbw | stumped | hitWicket
 inductive Edition    | mcc2026          -- MCC 2017 Code, 4th edition (2026); v0.1 supports this only
 inductive Regime     | mccLaws            -- v0.1 supports this only
 
+inductive BallState  | live | dead | unclear
+inductive Boundary   | four | six
+inductive RunSource  | bat | byes | legByes
+inductive Batter     | striker | nonStriker
+
 structure Facts where
   edition         : Edition := .mcc2026
-  delivery        : Option Delivery
-  appealedMode    : Option Dismissal
-  ballDeadBefore  : Option Bool           -- Law 20: was the ball already dead?
-  runsCompleted   : Option Nat
-  boundary        : Option (Fin 2)        -- none | 4 (0) | 6 (1)
-  oracle          : Oracle                -- judgment inputs, see Oracle.lean
-  -- extend per Law; every field optional
+  oracle          : Oracle := {}               -- judgment inputs, see Oracle.lean
+  delivery        : Option Delivery := none
+  appealedMode    : Option Dismissal := none
+  ballDeadBefore  : Option BallState := none   -- Law 20: was the ball already dead?
+  crossed         : Option Bool := none        -- L19.7.3.2: crossed on a run in progress at a boundary?
+  runsCompleted   : Option Nat := none
+  boundary        : Option Boundary := none
+  attemptingRun   : Option Bool := none
+  runsFrom        : Option RunSource := none   -- none → presumed off the bat
+  runOutBatter    : Option Batter := none
+
+structure Runs where bat noBallPenalty wides byes legByes : Nat   -- all default 0
+
+inductive Outcome | notOut | out (mode : Dismissal) (batter : Batter)
 
 inductive Result
-  | ruling (outcome : Outcome) (runs : RunBreakdown) (trace : Trace)
-  | needInfo (questions : List Question)   -- each tied to a Facts field
+  | ruling (outcome : Outcome) (runs : Runs) (trace : Trace)
+  | needInfo (missing : List String)           -- names of the Facts fields to ask for
   | judgmentCall (field : String) (trace : Trace)
 ```
 
@@ -198,17 +210,15 @@ inductive Result
 ### JSON interface (Lean CLI ⇄ Python)
 
 ```bash
-echo '{"delivery":"noBall","appealedMode":"bowled"}' | lake exe howzat
+echo '{"edition":"mcc2026","delivery":"noBall","appealedMode":"bowled","runsCompleted":0}' | lake exe howzat
 ```
 ```json
-{
-  "kind": "ruling",
-  "outcome": {"type": "notOut"},
-  "runs": {"bat": 0, "noBallPenalty": 1, "byes": 0, "total": 1},
-  "trace": ["L21.17", "L21.14"],
-  "edition": "mcc2026"
-}
+{"ruling": {"outcome": "notOut",
+            "runs": {"bat": 0, "byes": 0, "legByes": 0, "noBallPenalty": 1, "wides": 0},
+            "trace": ["L21.17", "L18.1.1", "L21.14", "L21.15", "L18.10.1"]}}
 ```
+
+Other shapes: `{"needInfo": {"missing": ["delivery", "attemptingRun"]}}`, `{"judgmentCall": {"field": "oracle.lbwOut", "trace": []}}`, and an out is `{"out": {"mode": "bowled", "batter": "striker"}}`. `edition` is required in JSON (decoding ignores Lean defaults), unknown keys are rejected, and bad input prints `{"error": …}` with exit code 1. The total is not sent; it is the sum of the five run fields. `eval/incidents.jsonl` uses exactly these shapes: `gold_facts` is sent as-is, and `gold_result` equals the CLI output without `trace`.
 
 `models/facts.schema.json` mirrors `Facts.lean`, and the parser's structured output is constrained to it. In v0.1 it is written by hand once and then frozen. Any change to `Facts.lean` must update the schema in the same commit, and a test checks that their field names match. A generator (`lake exe schema`) is on the roadmap.
 

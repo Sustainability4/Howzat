@@ -73,13 +73,33 @@ def runOutRuns (f : Facts) (d : Delivery) (t : Trace) : Result :=
   | some _, none   => .needInfo ["runsCompleted"]
   | none,   none   => .needInfo ["runOutBatter", "runsCompleted"]
 
+-- L19.7.1 / L19.7.2: a six needs the ball struck by the bat. Any boundary not struck by the bat
+-- (byes, leg byes, or a wide) is a four, even if it cleared the rope on the full.
+def boundaryOf (f : Facts) (d : Delivery) : Option Boundary × Trace :=
+  match f.boundary, d, sourceOf f with
+  | some .six, .wide, _    => (some .four, ["L19.7.2"])
+  | some .six, _,     .bat => (some .six, [])
+  | some .six, _,     _    => (some .four, ["L19.7.2"])
+  | b,         _,     _    => (b, [])
+
+-- L19.7.3.2: on a boundary the run in progress counts only if the batters had crossed.
+-- It can only change the result when completed + 1 beats the allowance; only then must we ask.
+def crossedRun (f : Facts) (b : Option Boundary) (c : Nat) : Option Bool :=
+  match b, f.crossed with
+  | none,   _      => some false
+  | some _, some x => some x
+  | some b, none   => if c + 1 > boundaryAllowance b then none else some false
+
 -- Not out: runs scored (L19.7.3 on a boundary), then allocate
 def notOutRuns (f : Facts) (d : Delivery) (t : Trace) : Result :=
   match completedRuns f with
   | none   => .needInfo ["runsCompleted", "boundary"]
   | some c =>
-    let (n, t1) := runsScored c (f.attemptingRun == some true) f.boundary
-    award f d .notOut n (t ++ t1)
+    match crossedRun f (boundaryOf f d).1 c with
+    | none           => .needInfo ["crossed"]
+    | some inProgress =>
+      let (n, t1) := runsScored c inProgress (boundaryOf f d).1
+      award f d .notOut n (t ++ (boundaryOf f d).2 ++ t1)
 
 -- Step 3: appeal → outcome → runs, carrying the dismissal clauses into the trace
 def appealStep (f : Facts) (d : Delivery) : Result :=
@@ -99,10 +119,17 @@ def livePath (f : Facts) : Result :=
   | none   => .needInfo (mergeMissing ["delivery"] (appealMissing f))
   | some d => appealStep f d
 
+-- Ball already dead (L20.1.1): nobody can be out and no runs count, but a no-ball or wide
+-- penalty stands: it was awarded the moment it was called (L21.14, L22.6). So we need the delivery.
+def deadRuling (f : Facts) : Result :=
+  match f.delivery with
+  | none   => .needInfo ["delivery"]
+  | some d => .ruling .notOut (penaltyOnly d).1 (["L20.1.1"] ++ (penaltyOnly d).2)
+
 -- Step 1: ball state (L20.1.1). Unclear → ask, together with whatever the live path would ask
 def rule (f : Facts) : Result :=
   match ballState f with
-  | .dead    => .ruling .notOut {} ["L20.1.1"]
+  | .dead    => deadRuling f
   | .live    => livePath f
   | .unclear =>
     match livePath f with

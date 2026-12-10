@@ -65,7 +65,7 @@ ENUMS: dict[str, set[str]] = {
 # Field → Lean type, must match Facts.lean / Oracle.lean / Runs.lean.
 FACTS_FIELDS = {
     "delivery": "Delivery", "appealedMode": "Dismissal", "ballDeadBefore": "BallState",
-    "runsCompleted": "Nat", "boundary": "Boundary", "attemptingRun": "Bool",
+    "runsCompleted": "Nat", "boundary": "Boundary", "attemptingRun": "Bool", "crossed": "Bool",
     "runsFrom": "RunSource", "runOutBatter": "Batter",
 }
 ORACLE_FIELDS = {"fielderHadControl": "Bool", "strikerPlayedOrAvoided": "Bool", "lbwOut": "Bool"}

@@ -342,3 +342,27 @@ Smoke test: a file containing `#eval 2 + 2` should print `4` when you run `lean 
 
 **Shareable insight**
 - Howzat doesn't ask you to trust its answer. Every ruling comes with a three-line Lean file claiming "this rule on these facts gives this result", and Lean checks it in under a second. Change the claimed result to a wrong one and the file refuses to compile.
+
+---
+
+## 2026-12-10 (Thu): Lean audit, 3 kernel fixes, gold aligned (before S7)
+
+**What was done** (Claude wrote all of this at Rohan's request: "write it")
+- **Gold format aligned with the CLI:** `edition` added, `boundary` → `"four"`/`"six"`, `gold_result` in the CLI's shape without `trace`. No values changed. `gold_clauses` were left as Rohan wrote them.
+- **Kernel audit against the 2026 PDF found 3 rule errors, all now fixed:**
+  1. *Run out off a no ball:* the kernel made *any* run out off a no ball not out when the striker wasn't running. L38.2.2.2 only protects the **striker** against the **keeper alone**. Now a run-out appeal is always out (L38.1), and the exception lives in `stumpedVerdict`.
+  2. *Dead ball erased the penalty:* the no-ball and wide penalty is awarded the moment it's called (L21.14, L22.6). The new `deadRuling` keeps it, and asks for `delivery` if it's unknown.
+  3. *Run in progress on a boundary:* L19.7.3.2 counts it only if the batters had **crossed**. The kernel had used `attemptingRun`. There's a new fact, `crossed`, which is asked for only when it can change the answer (completed + 1 > boundary allowance).
+- **Theorem 4 got stronger:** `noBall_penalty_always_scored` no longer needs `ballDeadBefore ≠ dead`. The new helper `deadRuling_ruling` covers the dead case.
+- **Eval set:** 36 incidents. inc-31 to 36 target the three fixes. inc-17 gained `crossed: true`, and inc-28 no longer asks for `attemptingRun`. All 8 are marked `"review": "pending"` for Rohan.
+- **Fix 4 (minor), L19.7.1 / L19.7.2:** a six needs the ball struck by the bat. The new `boundaryOf` turns a "six" off byes, leg byes or a wide into a four and cites L19.7.2. It was 6 byes before.
+- **Review:** Rohan reviewed and passed all 8 pending incidents. They now carry the standard `drafted_by`.
+- **Checks:** 36/36 gold match, 36/36 certificates (max 0.91 s), 4 theorems proved, forbidden-token scan clean.
+
+**Concepts**
+- **Tests only find what they test:** 30/30 passed with three rule errors still in the kernel, because no incident hit those paths. Reading the code against the source text found them.
+- **Fixing a bug can strengthen a theorem:** the old hypothesis `ballDeadBefore ≠ dead` was there to work around the dead-ball bug.
+- **One fact per question:** `attemptingRun` (stumped vs run out) and `crossed` (does the run in progress count?) are different facts. Using one for both gave a confident wrong answer.
+
+**Shareable insight**
+- All 30 hand-checked test cases passed, and the rules engine still had three real errors, in situations none of the tests covered. The proofs didn't catch them either, because the proofs checked properties we had chosen, not every Law. What found them was reading each line of code against the rulebook. A formal check is only as good as the questions you ask it.
