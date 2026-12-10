@@ -385,3 +385,60 @@ Smoke test: a file containing `#eval 2 + 2` should print `4` when you run `lean 
 
 **Shareable insight**
 - The 36 hand-checked cricket incidents are now a regression test. Every future change to the rules engine is checked against all of them in about 2 seconds.
+
+---
+
+## 2026-12-10 (Thu): S8 Cross-check, done
+
+**Status:** S8 check passed. **2,000 random Facts, 0 disagreements** between Lean and `ref_py` (4 min). The full suite is 74 tests.
+
+**What was built** (Claude wrote it at Rohan's request, walked through it block by block, and Rohan reviewed and approved it)
+- `ref_py/howzat_ref/rules.py`: the rules in Python, written from `clauses.yaml` and the design rules. The structure is deliberately different from Lean: straight-line code that *raises* `_Stop` to finish early (needInfo / judgmentCall), instead of nested `match` results.
+- `tests/test_crosscheck.py`:
+  1. `ref_py` alone gives all 36 gold answers.
+  2. A hypothesis fuzz test: random Facts where every field is either missing or any valid value. Lean and Python must agree, with needInfo order ignored and trace not compared. `HOWZAT_FUZZ_N` sets the count (default 2,000).
+- `pyproject.toml`: added `hypothesis` and `ref_py` on the pytest path. README §10 rule 8 no longer mentions the non-existent `lake exe theorems`.
+- **Testing the test:** removing the "six must come off the bat" rule from Python got caught and shrunk to `{"delivery": "wide", "boundary": "six"}`.
+
+**Honest limit:** README §2 calls `ref_py` *independent*. Claude wrote it after reading the Lean, so it's independent in structure but not in authorship or in its reading of the Laws. A shared misreading would pass. The write-up must say so.
+
+**Concepts**
+- **Differential testing:** two implementations, many random inputs, any disagreement is a bug in one of them.
+- **Shrinking:** hypothesis reduces a failing input to the smallest one that still fails, so the bug is obvious.
+- **`fixed_dictionaries(optional=…)`:** each key is randomly present or absent, which is exactly how "every fact is optional" works.
+
+**Shareable insight**
+- We wrote the cricket rules twice, in two languages, and fired 2,000 random match situations at both. They agreed on every one. Then we planted a one-line mistake, and the fuzzer found it and reduced it to "a wide that goes for six".
+
+**S8 review (2026-12-10).** Rohan reviewed `ref_py` and `test_crosscheck.py` block by block on a temporary review page (now deleted). Quiz: 24/24.
+- **Rohan's catch (Block 8):** the trace cites L20.1.1 for "nobody can be out, no runs". L20.1.1 only says *when* the ball becomes dead (settled, boundary, dismissal, ...). The consequence comes from the dismissal Laws themselves, e.g. L38.1 run out applies only "while the ball is in play". The citation is incomplete, not wrong; we discussed refining it.
+- **Misconception fixed:** "2,000" isn't 36 questions reshuffled 2,000 times like a bootstrap. The 36 gold incidents run once each. The fuzz test is separate: it invents 2,000 *new* random fact combinations, which have no gold answer, and checks that Lean and Python give the same answer on each one. Bootstrap estimates uncertainty; fuzzing hunts for a single counterexample.
+- **Clarified:** `delivery` (fair / no-ball / wide) describes the ball as bowled; `ballDeadBefore` describes the moment the incident happened. A fair delivery can settle in the keeper's gloves, and *then* the batter wanders out (inc-29).
+
+## 2026-12-10 (Thu): Dead-ball fixes after the S8 review
+
+**Status:** `lake build` clean, and all 4 theorems rest only on propext / Classical.choice / Quot.sound. Pytest: 74 passed, including the 2,000-case fuzz (4 min). Gold: 36/36. Certificates: 36/36 (slowest 1.8 s). The forbidden-token scan is clean.
+
+**What changed** (Claude wrote it in both Lean and Python at Rohan's request)
+- **Bug: runs completed before the ball became dead were thrown away.** For example, the batters run 2, the ball settles, then a batter wanders out and the wicket is broken. The engine gave 0 runs. L18.9 says the 2 runs count. Now `deadRuling` sends the runs through `notOutRuns`, the same code as a live not-out ruling, so completed runs, boundaries, byes and leg byes all work. A missing `runsCompleted` now gives needInfo.
+- **Citation: L20.1.1 alone was incomplete** (Rohan's catch). L20.1.1 says *when* the ball becomes dead. The "can't be out" part comes from the dismissal Law itself: L38.1 run out applies only "while the ball is in play". The trace is now `L20.1.1, L18.9`, plus `L38.1` when the appeal is run out. Open point: L39.1 (stumped) has no explicit "in play" wording, so for stumped the trace rests on L20.1.1 alone.
+- **Theorems:** `deadRuling_ruling` now says "not out, and the runs come from `notOutRuns`". `noBall_penalty_always_scored` reuses the existing lemma `notOutRuns_noBall_penalty` for the dead case.
+- **Gold (Rohan approved):** inc-29, 33 and 34 gained `"runsCompleted": 0`. Their gold answers are unchanged.
+- **Not modelled:** L18.9's *run in progress* when the ball became dead. A settled ball has none.
+
+**Fuzzing vs bootstrap**
+
+| | Bootstrap | Fuzzing (our S8 test) |
+|---|---|---|
+| **Question** | How uncertain is a number I measured? | Is there any input where the two programs disagree? |
+| **Inputs** | Resamples the data you already have, with replacement | Invents new inputs nobody wrote |
+| **Answers needed?** | Yes: it reuses your labelled data | No: it only compares Lean with Python |
+| **Output** | A confidence interval, e.g. accuracy 81% ± 6% | Pass, or one shrunk counterexample |
+| **One odd case** | Barely moves the estimate | Fails the whole test |
+| **Where we'll use it** | S11 / v2 evals: error bars on LLM accuracy over the gold incidents | S8: the Lean vs `ref_py` cross-check |
+
+- "2,000" is just how many random situations the fuzzer tries. More finds rarer bugs but takes longer. `HOWZAT_FUZZ_N` sets the count.
+- **Limit:** passing fuzz means the two programs agree, not that either one is right. A misreading of the Laws shared by both still passes. Only clause review catches that, as Rohan's L20.1.1 catch showed.
+
+**Shareable insight**
+- A random tester found nothing wrong because both programs made the same mistake. A human reading the actual Law found it. Testing checks the code against itself; only reading checks it against the rulebook.

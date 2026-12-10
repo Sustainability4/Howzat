@@ -4,3 +4,6 @@
 
 ## 2026-12-10: a wrong ruling refused (S6)
 - Terminal after `python engine/certify.py`: the generated certificate, `true claim -> ok=True 0.77s`, then `wrong claim -> ok=False` with Lean's `decide proved that the proposition … is false`.
+
+![alt text](image.png)
+![alt text](image-1.png)

@@ -47,7 +47,10 @@ Cricket suits this well. The Laws are a closed, versioned corpus, most of them d
 **Not guaranteed:**
 
 - **The facts are right.** If the parser misreads the incident, the proof is still valid but answers the wrong question. Every reply therefore echoes the facts it used.
-- **The formalisation matches the real Laws.** We mitigate this with clause-level review, an independent reference implementation and differential testing, but it remains the main risk.
+- **The formalisation matches the real Laws.** This is the main risk. What we do about it, and what each step can and can't catch:
+  - *Clause-level review against the MCC text* (`laws/clauses.yaml`, written and checked by a human). This is the only check of the **reading** of the Laws. A line-by-line audit against the 2026 PDF found and fixed 4 rule errors that every test had passed.
+  - *A second implementation in Python* (`ref_py`), with a different structure, fuzzed against the kernel (2,000 random `Facts`, 0 disagreements). It catches **implementation slips** (missed cases, wrong defaults, confused fields). It does **not** catch a misreading of a Law: it was written by the same author (AI-assisted, with Claude, after the Lean), so a shared misreading would agree with itself. A reference written by a separate author is planned for v2 (§13).
+  - *A gold set of 36 incidents.* Claude drafted the incident texts, and a human wrote or approved every gold answer. The kernel matches 36/36.
 - **Judgment calls.** Matters of umpire opinion (LBW trajectory, whether a fielder had control, deliberate obstruction, a fair delivery) are *oracle inputs*. Howzat conditions on them explicitly and never infers them silently.
 
 Every reply states the edition (`MCC2026`) and regime it applied.
@@ -312,7 +315,7 @@ These rules are binding for every contributor, including Claude Code.
 5. **`decide` must stay cheap.** Keep `Facts` finite and decidable so certificates compile in under 2 s each.
 6. **Schema and Lean stay in sync.** `models/facts.schema.json` changes in the same commit as any change to `Facts.lean`, and a test checks that their field names match.
 7. **Test-first for Laws.** A new clause lands with (a) at least one eval incident, (b) a unit test, and (c) the matching `ref_py` logic.
-8. **Release gate:** `lake build`, `lake exe theorems`, `pytest`, and the differential fuzz test (≥ 2,000 random `Facts`, zero disagreements) all pass.
+8. **Release gate:** `lake build` (which also checks `Theorems.lean` and prints its `#print axioms` lines), `uv run pytest`, and the differential fuzz test (≥ 2,000 random `Facts`, zero disagreements) all pass.
 9. **Don't paste MCC text into the repo.** Use clause IDs and your own paraphrases; source PDFs stay in the git-ignored `laws/source/`.
 10. **Small, reviewable commits** with conventional messages (`feat(lean): Law 21.18 dismissal restrictions`).
 
@@ -393,6 +396,7 @@ v2 positions Howzat as a **formal verifier for LLM reasoning** and a worked exam
 2. **Situation format.** One structured description of a match situation that both the Lean layer and an LLM can read (grows out of `Facts` + `facts.schema.json`).
 3. **LLM umpire eval.** 3–4 models rule on **300+ situations** and explain their rulings; the Lean layer checks each one. Report error rates per Law, and which errors the formal check catches that an LLM judge (the P4 project) misses.
 4. **Autoformalisation test.** An LLM translates Laws from plain English into Lean. Measure how often its output compiles, and how often it matches the hand-written version.
+   - **Independent reference by a different author.** A free open-weight model writes a new Python reference from `laws/clauses.yaml` (and the `Facts` schema) **only**, without seeing the Lean kernel or the current `ref_py`. Fuzz it against the kernel. Check each disagreement against the PDF: it is either a kernel bug or the model's misreading, and the count of each is a result. This gives §2 a reference with genuinely separate authorship, and serves as the pilot for this stage.
 5. **Governance bridge.** Apply the same pattern to a short written usage policy: formalise a few of its rules and check an agent's actions against them.
 
 **Deliverables:** one repo with the Lean library and the eval harness, a short technical report, a blog post (post 15 in the series), and an interview talk.

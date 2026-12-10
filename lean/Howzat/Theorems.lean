@@ -127,16 +127,16 @@ theorem appealStep_noBall_penalty {f : Facts} {o : Outcome} {r : Runs} {t : Trac
     | needInfo xs => simp [hv] at h
     | judgmentCall fld t' => simp [hv] at h
 
--- If the ball was already dead, any ruling is not out, with only the delivery's penalty.
+-- If the ball was already dead, any ruling is not out, and its runs come from `notOutRuns`.
 theorem deadRuling_ruling {f : Facts} {o : Outcome} {r : Runs} {t : Trace}
     (h : deadRuling f = .ruling o r t) :
-    o = .notOut ∧ ∃ d, f.delivery = some d ∧ r = (penaltyOnly d).1 := by
+    o = .notOut ∧ ∃ d, f.delivery = some d ∧ notOutRuns f d (deadCite f) = .ruling o r t := by
   unfold deadRuling at h
-  split at h
-  · simp at h
-  · rename_i d hd
-    simp at h
-    exact ⟨h.1.symm, d, hd, h.2.1.symm⟩
+  cases hd : f.delivery with
+  | none => cases hc : completedRuns f <;> simp [hd, hc] at h
+  | some d =>
+    simp only [hd] at h
+    exact ⟨notOutRuns_outcome h, d, rfl, h⟩
 
 -- If `rule` gives a ruling and the ball was not dead, it came from the appeal step.
 theorem rule_live {f : Facts} {d : Delivery} {o : Outcome} {r : Runs} {t : Trace}
@@ -213,10 +213,10 @@ theorem noBall_penalty_always_scored
   cases hs : ballState f
   · exact appealStep_noBall_penalty (rule_live hd (by simp [hs]) h)
   · simp only [rule, hs] at h
-    obtain ⟨_, d, hd', hr⟩ := (deadRuling_ruling h)
+    obtain ⟨_, d, hd', h'⟩ := deadRuling_ruling h
     rw [hd] at hd'
     cases hd'
-    simp [hr, penaltyOnly]
+    exact notOutRuns_noBall_penalty h'
   · exact appealStep_noBall_penalty (rule_live hd (by simp [hs]) h)
 
 -- Release gate: each line must list no axioms beyond propext / Classical.choice / Quot.sound.

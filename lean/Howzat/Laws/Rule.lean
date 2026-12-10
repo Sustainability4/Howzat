@@ -119,12 +119,21 @@ def livePath (f : Facts) : Result :=
   | none   => .needInfo (mergeMissing ["delivery"] (appealMissing f))
   | some d => appealStep f d
 
--- Ball already dead (L20.1.1): nobody can be out and no runs count, but a no-ball or wide
--- penalty stands: it was awarded the moment it was called (L21.14, L22.6). So we need the delivery.
+-- Ball already dead before the incident (L20.1.1 says when that happens: settled, boundary, ...).
+-- It was no longer in play, so nobody can be out: a run out needs the ball in play (L38.1).
+-- L18.9: runs completed before it became dead still count, and so does a no-ball or wide penalty
+-- (L21.14, L22.6). So the runs go through `notOutRuns`, just like a live not-out ruling.
+-- Not modelled: L18.9's run in progress at the moment the ball became dead (a settled ball has none).
+def deadCite (f : Facts) : Trace :=
+  match f.appealedMode with
+  | some .runOut => ["L20.1.1", "L38.1", "L18.9"]
+  | _            => ["L20.1.1", "L18.9"]
+
 def deadRuling (f : Facts) : Result :=
-  match f.delivery with
-  | none   => .needInfo ["delivery"]
-  | some d => .ruling .notOut (penaltyOnly d).1 (["L20.1.1"] ++ (penaltyOnly d).2)
+  match f.delivery, completedRuns f with
+  | none,   none   => .needInfo ["delivery", "runsCompleted", "boundary"]
+  | none,   some _ => .needInfo ["delivery"]
+  | some d, _      => notOutRuns f d (deadCite f)
 
 -- Step 1: ball state (L20.1.1). Unclear → ask, together with whatever the live path would ask
 def rule (f : Facts) : Result :=
