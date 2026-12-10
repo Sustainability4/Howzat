@@ -442,3 +442,39 @@ Smoke test: a file containing `#eval 2 + 2` should print `4` when you run `lean 
 
 **Shareable insight**
 - A random tester found nothing wrong because both programs made the same mistake. A human reading the actual Law found it. Testing checks the code against itself; only reading checks it against the rulebook.
+
+## 2026-12-10 (Thu): S9 Parser, done
+
+**Status:** S9 check passed: **5/5 incidents parsed to valid Facts** with `nvidia/nemotron-3.5-super-vl:free`. Each was schema-valid on the first try and accepted by the Lean CLI. Cost $0. A rerun is served entirely from the cache (0 API calls).
+
+**What was built** (Claude wrote it at Rohan's request; a block-by-block walkthrough with quizzes follows)
+- `models/facts.schema.json`: hand-written mirror of `Facts.lean` and `Oracle.lean`. Every fact is optional and nullable; `edition` is required; unknown keys are refused.
+- `models/prompts/parser.md`: the system prompt, in our own words (no MCC text). It has **no gold incidents as examples**: using them would leak eval answers into the parser.
+- `engine/config.py`: settings from `.env`, and each model's JSON mode:
+  - `json_schema`: the provider enforces the schema;
+  - `json_object`: valid JSON only;
+  - `prompt`: nothing is enforced.
+- `engine/parser.py`: text → Facts. It asks the model, extracts the JSON, drops nulls, adds `edition` and validates against the schema. On failure it retries once, quoting the errors back. If that fails too, it returns **no facts** rather than a guess. Every call is cached on disk under `(model, run label, exact request)`.
+- `engine/kernel.py`: a small wrapper around the Lean CLI. `engine/parse_check.py`: the S9 check script.
+- `tests/test_schema.py`: the schema's fields and values must equal the Lean types, and all 36 `gold_facts` must fit the schema. **Testing the test:** renaming `crossed` to `crosed` in the schema failed 3 tests.
+- `tests/test_parser.py`: 9 offline tests with a fake client: retry, giving up, cache hit, a new run label, request shape per mode, and a missing key.
+- Plan: README §3, §7, §8 and §11 (cross-model vote; one model per day, 3 runs each), CLAUDE.md and `.env.example`.
+
+**Hardest bug and its fix**
+- The API key had been pasted into `.env.example`, which git tracks. It was moved to `.env` (git-ignored) before any commit.
+- `gpt-oss-120b:free` returned 404: its free route is gone. The parser model was chosen from OpenRouter's live model list instead. Only Nemotron 3.5 Super VL's free route enforces a JSON schema.
+
+**What the 5 parses showed** (for information; accuracy is measured in S11, and the prompt was *not* tuned on these 5, to avoid fitting the eval)
+- **The model over-fills.** It often sets `ballDeadBefore: "live"` and `attemptingRun: false` when the text says nothing. Usually harmless, but an invented fact can turn an honest "needInfo" into a confident ruling.
+- **Seen live on inc-21:** Nemotron Ultra invented `attemptingRun: false`, and the kernel gave a ruling where the gold says ask. Super VL left that field null. The S10 cross-model vote turns that disagreement into "unknown", so the engine asks.
+- **inc-29:** the parser picked one of two appeals and dropped `runsCompleted`, so the engine asked instead of ruling. Wrong facts, safe failure.
+- Gemma's free provider answered 429 (busy) twice. Free routes can be unavailable at any moment.
+
+**Concepts**
+- **JSON Schema:** `enum`, nullable types, `additionalProperties: false`, `required`.
+- **Structured output modes**, and why "enforced" still needs validating.
+- **Retry with feedback.**
+- **A content-addressed cache:** the key is a hash of the request, so changing the prompt invalidates it automatically.
+
+**Shareable insight**
+- We don't trust the AI that reads the incident. Its answer must fit a strict form, a formal rules engine double-checks the form, and three different models will vote. When one model quietly invented a fact, the design already had a place to catch it.

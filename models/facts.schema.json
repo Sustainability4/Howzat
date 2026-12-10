@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://howzat.local/facts.schema.json",
+  "title": "Howzat Facts",
+  "description": "Mirrors lean/Howzat/Facts.lean and Oracle.lean, field for field. Written by hand once, then frozen (README §6). Every fact except edition is optional: a missing key or null means 'the incident does not say', which the Lean CLI reads as none. tests/test_schema.py checks that this file and the Lean types never drift apart.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["edition"],
+  "properties": {
+    "edition": {
+      "description": "Which edition of the Laws applies. Set by the engine from config, never read from the incident text.",
+      "type": "string",
+      "enum": ["mcc2026"]
+    },
+    "oracle": {
+      "description": "Facts that rest on the umpire's opinion. Fill one only when the text states the umpire's judgement outright.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "fielderHadControl": {
+          "description": "The umpire judged that the fielder had full control of the ball (relevant to catches and to a ball being settled).",
+          "type": ["boolean", "null"]
+        },
+        "strikerPlayedOrAvoided": {
+          "description": "The umpire judged that the striker either tried to play the ball with the bat or tried to avoid being hit (decides whether leg byes are allowed).",
+          "type": ["boolean", "null"]
+        },
+        "lbwOut": {
+          "description": "The umpire judged that every condition for LBW is met.",
+          "type": ["boolean", "null"]
+        }
+      }
+    },
+    "delivery": {
+      "description": "How the ball was bowled: fair (a legal delivery), noBall (no ball called), or wide (wide called).",
+      "type": ["string", "null"],
+      "enum": ["fair", "noBall", "wide", null]
+    },
+    "appealedMode": {
+      "description": "The way of getting out that the fielders appealed for, or that the question asks about.",
+      "type": ["string", "null"],
+      "enum": ["bowled", "caught", "lbw", "stumped", "hitWicket", "runOut", "obstructing", "hitBallTwice", null]
+    },
+    "ballDeadBefore": {
+      "description": "Whether the ball had already become dead (for example settled in the keeper's gloves) before the event in question: live, dead, or unclear if the text leaves it open.",
+      "type": ["string", "null"],
+      "enum": ["live", "dead", "unclear", null]
+    },
+    "crossed": {
+      "description": "On a boundary, whether the batters had already crossed on the run they were taking when the ball reached the boundary.",
+      "type": ["boolean", "null"]
+    },
+    "runsCompleted": {
+      "description": "How many runs the batters fully completed.",
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "boundary": {
+      "description": "A boundary was scored: four (reached the rope along the ground) or six (cleared it on the full).",
+      "type": ["string", "null"],
+      "enum": ["four", "six", null]
+    },
+    "attemptingRun": {
+      "description": "Whether the striker was attempting a run when their wicket was broken.",
+      "type": ["boolean", "null"]
+    },
+    "runsFrom": {
+      "description": "Where the runs came from: bat (struck by the bat), byes (missed the bat and the batter), or legByes (off the batter's body).",
+      "type": ["string", "null"],
+      "enum": ["bat", "byes", "legByes", null]
+    },
+    "runOutBatter": {
+      "description": "On a run out, which batter's wicket was broken: striker or nonStriker.",
+      "type": ["string", "null"],
+      "enum": ["striker", "nonStriker", null]
+    }
+  }
+}

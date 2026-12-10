@@ -62,8 +62,8 @@ Every reply states the edition (`MCC2026`) and regime it applied.
                     │
                     ▼
  ┌──────────────────────────────────────┐
- │ 1. Parser (open-weight LLM)          │  JSON-schema-constrained output
- │    incident → Facts (all optional)   │  k samples; disagreement ⇒ unknown
+ │ 1. Parser (open-weight LLMs)         │  schema-enforced where the route allows; always validated
+ │    incident → Facts (all optional)   │  3 models vote; disagreement ⇒ unknown
  └──────────────────┬───────────────────┘
                     ▼
  ┌──────────────────────────────────────┐
@@ -144,7 +144,8 @@ howzat/
 ├── ref_py/                   # independent Python reference implementation
 │   └── howzat_ref/
 ├── engine/                   # Python orchestration
-│   ├── parser.py             # incident → Facts (OpenRouter, structured output)
+│   ├── parser.py             # incident → Facts (OpenRouter; validate, retry, disk cache)
+│   ├── parse_check.py        # S9 check: 5 incidents → valid Facts
 │   ├── kernel.py             # subprocess wrapper around the Lean CLI
 │   ├── certify.py            # writes + compiles per-query certificate
 │   ├── explain.py            # trace → prose via clause templates (no LLM)
@@ -232,10 +233,10 @@ Other shapes: `{"needInfo": {"missing": ["delivery", "attemptingRun"]}}`, `{"jud
 | Layer | Choice | Notes |
 |---|---|---|
 | Formal kernel | **Lean 4** + Lake (no Mathlib in v0.1) | Fast builds; `decide`/`rfl` certificates |
-| Orchestration | Python 3.11+, `uv`, `pydantic`, `openai` SDK | SDK pointed at OpenRouter |
-| Parser | `openai/gpt-oss-120b` via **OpenRouter** | Open-weight; JSON-schema structured output |
+| Orchestration | Python 3.12+, `uv`, `openai` SDK, `jsonschema`, `python-dotenv` | SDK pointed at OpenRouter |
+| Parser | `nvidia/nemotron-3.5-super-vl:free` via **OpenRouter** | Open-weight, free; the only free route on our list that enforces the JSON schema |
+| Vote and eval models | Parser model + `google/gemma-4-26b-a4b-it:free` (JSON mode) + `nvidia/nemotron-3-ultra-550b-a55b:free` (prompt only) | All open-weight and free; each model's JSON mode is in `engine/config.py`. `gpt-oss-120b` lost its free route in 2026 |
 | Explainer | Python string templates keyed by clause ID | Deterministic; no LLM in v0.1 |
-| Second model (eval) | A Qwen3 instruct model via OpenRouter | Shows results aren't specific to one model |
 | Testing | `pytest`, `hypothesis` | Differential fuzzing Lean ⇄ `ref_py` |
 | Demo | Gradio | Deployable to Hugging Face Spaces |
 | CI | GitHub Actions + `leanprover/lean-action` | v0.1: Lean build only; full checks are stretch 4 |
@@ -257,7 +258,7 @@ cp .env.example .env            # set OPENROUTER_API_KEY
 uv run python -m engine.loop "Bowler oversteps, ball hits off stump. Out?"
 
 # 4. Evaluate
-uv run python eval/run_eval.py --models openai/gpt-oss-120b qwen/<qwen3-model> --k 3
+uv run python eval/run_eval.py --model google/gemma-4-26b-a4b-it:free --run 2
 
 # 5. Demo
 uv run python app/demo.py
@@ -268,10 +269,12 @@ uv run python app/demo.py
 ```
 OPENROUTER_API_KEY=
 OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
-PARSER_MODEL=openai/gpt-oss-120b
-PARSER_SAMPLES=3
-LEAN_PROJECT_DIR=./lean
+# HOWZAT_PARSER_MODEL=nvidia/nemotron-3.5-super-vl:free
+# HOWZAT_TEMPERATURE=0.7
+HOWZAT_CACHE_DIR=.cache/llm
 ```
+
+Copy it to `.env` (git-ignored) and put the key there, never in `.env.example`. Check the parser with `uv run python engine/parse_check.py` (the S9 check).
 
 ## 9. Evaluation
 
@@ -349,11 +352,13 @@ Each step is one focused Claude Code session. Don't start the next until its che
 | **Sat** | S6 Interface | Lean CLI (JSON in/out) and per-query certificate, or the fallback interface in §6 | Certificate compiles in < 2 s; a wrong claimed ruling fails to compile |
 | | S7 Gold check | Run every incident's `gold_facts` through the kernel | 30/30 match `gold_result` |
 | | S8 Cross-check | `ref_py` + hypothesis differential test | 2,000 random cases, 0 disagreements |
-| | S9 Parser (start) | OpenRouter client, structured output against `facts.schema.json` | Parses 5 incidents to valid `Facts` |
-| **Sun** | S10 Engine | k = 3 parser vote, needInfo loop, certificate step, template explainer | End-to-end CLI answers the §12 example |
-| | S11 Eval run | Baseline vs Howzat on 2 models; error attribution | Report in `eval/results/` with all §9 metrics and cost |
+| | S9 Parser (start) | OpenRouter client, `facts.schema.json`, validate + retry, disk cache keyed by (model, run, request) | Parses 5 incidents to valid `Facts` (schema-valid and accepted by the Lean CLI) |
+| **Sun** | S10 Engine | Cross-model vote (one parse each from 3 models; any field they disagree on becomes unknown), needInfo loop, certificate step, template explainer | End-to-end CLI answers the §12 example |
+| | S11 Eval run | Baseline vs Howzat on 3 models, 3 runs each, one model per day (see below); error attribution | Report in `eval/results/` with all §9 metrics, run-to-run spread, bootstrap 95% intervals, and cost |
 | | S12 Ship | Gradio demo on Hugging Face Spaces, 90-s recording, results section in §13 | Public URL; results table filled in |
 | **Mon** | — | Outreach (send the write-up personally before posting publicly) | — |
+
+**S11 eval schedule (decided 2026-12-10).** Free OpenRouter models allow about 50 requests a day per account, so the eval runs one model per day: each model parses all 36 incidents once per run (one incident per call, no batching), at temperature 0.7, three runs per model on different days. Rotation: Super VL run 1, Gemma run 1, Ultra run 1, then the same for runs 2 and 3 (9 days, about 324 calls plus retries). Every reply is cached under its run label, so re-scoring costs nothing, and each cache record stores the model version that actually answered, so a provider change shows up. Report each model's mean and spread over its 3 runs, plus bootstrap intervals over the 36 incidents. Batching several incidents per call is allowed for development runs only, never for reported numbers.
 
 If time runs out by Saturday night, reduce runs to the no-ball and wide penalty only and keep every other step. If ahead of schedule, take the stretch goals in §4 in order.
 

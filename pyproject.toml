@@ -3,7 +3,11 @@ name = "howzat"
 version = "0.1.0"
 description = "A formally verified cricket Laws engine (Lean 4 kernel + Python orchestration)"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "jsonschema>=4.26.0",
+    "openai>=3.66.0",
+    "python-dotenv>=1.2.4",
+]
 
 [dependency-groups]
 dev = [

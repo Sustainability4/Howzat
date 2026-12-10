@@ -7,3 +7,5 @@
 
 ![alt text](image.png)
 ![alt text](image-1.png)
+## 2026-12-10: first live parse (S9)
+- Terminal after `uv run python engine/parse_check.py`: five `ok` lines, each showing the parsed facts and the kernel's answer, ending `5/5 parsed to valid Facts`. Run it a second time and capture the `[cache]` tags: same answers, zero API calls.
