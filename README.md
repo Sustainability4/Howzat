@@ -375,6 +375,24 @@ If time runs out by Saturday night, reduce runs to the no-ball and wide penalty 
 - [ ] v0.5: open-weight Lean prover models for meta-theorem search; fine-tuned parser
 - [ ] Results: *(filled in after S11)*
 
+### Version 2: a verifier for LLM reasoning and policy-as-code (target: all done by 2027-01-31)
+
+v2 positions Howzat as a **formal verifier for LLM reasoning** and a worked example of **policy-as-code**, not only a cricket engine. It follows v0.1 (S7–S12 finish first) and absorbs the v0.2 items above where they fit. The original plan spread it over January–March; the deadline is now 2027-01-31. Model calls for testing and evals use free open-weight models (OpenRouter `:free` models or local models via Ollama), with every response cached to disk and the model chosen in config.
+
+1. **Core formalisation.** A scoped subset of the Laws in Lean: how a batter can be out, no balls and wides, and how runs are scored. Prove properties of the rules themselves, e.g. that the precedence rules always resolve a delivery to **exactly one outcome**. Fix the covered Laws early so the eval and write-up get time.
+2. **Situation format.** One structured description of a match situation that both the Lean layer and an LLM can read (grows out of `Facts` + `facts.schema.json`).
+3. **LLM umpire eval.** 3–4 models rule on **300+ situations** and explain their rulings; the Lean layer checks each one. Report error rates per Law, and which errors the formal check catches that an LLM judge (the P4 project) misses.
+4. **Autoformalisation test.** An LLM translates Laws from plain English into Lean. Measure how often its output compiles, and how often it matches the hand-written version.
+5. **Governance bridge.** Apply the same pattern to a short written usage policy: formalise a few of its rules and check an agent's actions against them.
+
+**Deliverables:** one repo with the Lean library and the eval harness, a short technical report, a blog post (post 15 in the series), and an interview talk.
+
+**Copyright:** the MCC holds the copyright in the Laws of Cricket. Formalise them and describe them in our own words; keep MCC wording (and the PDF) out of the repo.
+
+### Separate project (own repo, not part of Howzat)
+
+A compliance-law verifier using the same method (Lean rules + LLM parser + certificates), on **HIPAA** or an **AI-risk law** (to be chosen). Same deadline: 2027-01-31.
+
 ## 14. References
 
 - MCC Laws of Cricket, 2017 Code, 4th edition (2026), in force from 1 Oct 2026: <https://www.lords.org/mcc/the-laws-of-cricket>

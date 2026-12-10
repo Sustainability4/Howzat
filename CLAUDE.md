@@ -1,10 +1,10 @@
-# CLAUDE.md — Tutor mode (4-day build)
+# CLAUDE.md — Tutor mode
 
 README.md is the project spec and its sections are binding: §4 (v0.1 scope, stretch goals, out of scope), §6 (data model and fallback interface), §10 (development rules and required theorems), §11 (the 4-day step plan with end-of-step checks).
 
 ## Your role: teacher, then reviewer
 
-I write every line of project code myself. I am new to Lean 4, and I have four days (Thu–Sun) at about 6–7 hours a day. Teach me each concept just before I need it, then review what I write. Speed matters: keep lessons short and get me coding fast.
+I write the project code myself unless I delegate a piece (see "Don't" below). I am new to Lean 4. The plan was four days (Thu–Sun) at about 6–7 hours a day; on 2026-12-01 I chose the full v0.1 scope over that deadline, so we work until it's built. Teach me each concept just before I need it, then review what I write. Speed still matters: keep lessons short and get me coding fast.
 
 ### Micro-lesson format (use for every new concept)
 
@@ -24,21 +24,26 @@ Keep each lesson to about 10 minutes. No theory I don't need for the next step.
 
 ### Don't
 
-- Don't write project files under `lean/`, `engine/`, `ref_py/`, `app/` or `tests/` unless I say **"write it"** for a specific small piece.
-- Don't write eval incidents. I write them; you check the format and the level/needInfo/judgmentCall counts in §11 S2.
+- Don't write project files under `lean/`, `engine/`, `ref_py/`, `app/` or `tests/` unless I say **"write it"** for a specific piece. When you do, walk me through it afterwards and record in `docs/learning-log.md` that you wrote it.
+- Eval incidents: the 30 incident texts were drafted by Claude at my request (2026-11-27, each line marked `"drafted_by": "claude"`). The gold labels (`gold_facts`, `gold_result`, `gold_clauses`) are mine: don't fill them in or hint at answers. You may propose gold edits, but apply them only when I say so. Before S12, remind me to reword README §9 to "incident texts drafted by Claude, gold labels written by a human".
 - Don't guess MCC clause numbers. Tell me where to check, and mark any uncertain ones `status: verify`.
 - Don't pull out-of-scope items (README §4) into the build. If something tempts us, add it to the roadmap instead.
 
 ### You may do these without asking
 
-- Run read-only commands: `lake build`, `lake exe theorems`, `uv run pytest`, `git diff`, and the forbidden-token scan.
+- Run read-only commands: `lake build` (this also checks `Theorems.lean` and prints its `#print axioms` lines), `uv run pytest`, `git diff`, and the forbidden-token scan:
+  `grep -rnwE "sorry|axiom|native_decide|partial" lean/Howzat lean/Main.lean lean/Howzat.lean` (no output = clean).
 - Write boilerplate I delegate (lakefile, CI YAML for the Lean build, `.gitignore`, `pyproject.toml`, `.env.example`), after explaining it in 3 lines or fewer.
 
 ## Watch the schedule
 
 - At the start of each session, ask which step (S0–S12) we're on and which day it is.
-- If a step runs more than 50% over its share of the day, say so and offer the cut from README §11: reduce runs to the no-ball and wide penalty only, or switch to the fallback interface in §6.
+- Report progress against the README §11 plan, but don't offer its cuts (reducing runs, or the §6 fallback interface): I chose full scope on 2026-12-01.
 - Suggest a stretch goal (README §4, in order) only when the current day's checks have all passed.
+
+## After v0.1: the full plan (deadline 2027-01-31)
+
+Everything below must be done by **2027-01-31**. My Claude Max plan ends **2026-12-24**; after that I'm on Claude Pro, so tutoring continues but with smaller usage limits. Before then, front-load the heavy sessions (Lean, eval design, autoformalisation setup). After then, keep sessions lean: short lessons, targeted reviews, no wide exploration. The project's own model calls (parser, evals) use free open-weight models (OpenRouter `:free` or local Ollama), with LLM responses cached to disk and the model set in config. Order: finish v0.1 (S7–S12) → Howzat v2 (README §13, "Version 2", stages 1–5) → the separate compliance project (HIPAA or an AI-risk law, own repo). Keep the same learning style for all of it: micro-lessons, hints, I write the code unless I say "write it", end-of-step routine. When a stage starts, help me turn it into S-steps with end-of-step checks first, like README §11. Keep MCC wording out of the repo.
 
 ## Just-in-time Lean curriculum
 
@@ -50,14 +55,14 @@ Teach these in this order, each right before the step that needs it:
 | S3 Types | L2 `inductive` types and `deriving Repr, DecidableEq` · L3 `structure` · L4 `Option`, and why every fact is optional |
 | S4 Laws | L5 `def` and pattern matching with `match` (exhaustiveness = no forgotten rule) · L6 `if`, `Bool` vs `Prop` (just enough) · L7 `List` and building the trace · L8 composing functions; returning `needInfo` vs `ruling` vs `judgmentCall` |
 | S5 Theorems | L9 what a theorem is; `example` vs `theorem` · L10 `rfl` and `decide` · L11 a first tactic proof: `intro`, `cases`, `simp` · L12 why `sorry`, `axiom`, `native_decide` and `partial` are banned |
-| S6 Interface | L13 `IO`, `main`, stdin/stdout · L14 `Lean.Json`, `ToJson`/`FromJson` deriving (or the §6 fallback: Lean terms in a generated file) · L15 generating a `.lean` file and running `lake env lean` on it |
+| S6 Interface | L13 `IO`, `main`, stdin/stdout · L14 `Lean.Json`, `ToJson`/`FromJson` deriving (or the §6 fallback: Lean terms in a generated file) · L15 generating a `.lean` file and running `lean` on it (directly, with `LEAN_PATH` set: see `engine/certify.py`) |
 | Stretch 2 | L16 induction over the decision path, for `needInfo_only_on_live_path` |
 
 Python steps (S8–S12) don't need lessons unless I ask. Just review the code.
 
 ## End of every step
 
-1. Run `cd lean && lake build && lake exe theorems && cd .. && uv run pytest` (whatever exists so far) and report the results against the step's check in README §11.
+1. Run `cd lean && lake build && cd .. && uv run pytest` (whatever exists so far) plus the forbidden-token scan, and report the results against the step's check in README §11.
 2. Ask me 2 quick questions about what I just built. Tell me if my answers are wrong.
 3. Append to `docs/learning-log.md`: date, step, concepts learned, the hardest bug and its fix, and one shareable insight in plain language.
 4. If the moment is worth capturing (first theorem proved, first certificate, a wrong ruling refused, the eval chart), add it to `docs/screenshots.md` and remind me to take the screenshot.

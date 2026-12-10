@@ -313,3 +313,32 @@ Smoke test: a file containing `#eval 2 + 2` should print `4` when you run `lean 
 
 **Shareable insight**
 - When we timed it, checking the proof took 0.05 s, and the other 3.45 s went on loading code. Splitting the JSON plumbing out of the rules kernel fixed the speed. It also means the code a certificate relies on is now only the cricket rules, nothing else.
+
+---
+
+## 2026-12-10 (Thu): S6 Interface, done (Lesson L15)
+
+**Status:** S6 check passed. A certificate compiles in **0.77 s** (warm), and a wrong claimed ruling fails to compile.
+
+**What was built**
+- `scratch/Lesson15.py` (Rohan): writes a `.lean` file from Python, runs `lean` on it, and uses the exit code as the verdict.
+- `engine/certify.py` (Claude wrote it at Rohan's request, then walked through it):
+  - It turns the `Facts` JSON and the CLI's `Result` JSON into Lean terms, writes `example : rule (<facts> : Facts) = <result> := by decide`, and compiles it with the real `lean.exe` and a cached `LEAN_PATH`.
+  - Every value is checked against Python tables of the Lean constructors and fields before any Lean text is written. Unknown values, unknown keys and unsafe strings raise `ValueError`.
+  - `warm_up()` runs once at startup.
+- Tested: certificates for a ruling, needInfo, judgmentCall, a run out with oracle facts, and a wide with byes all compile in about 0.8 s. Changing `notOut` to `out bowled` fails with `decide proved that the proposition … is false`.
+
+**Concepts learned**
+- **L15:** generate source text, compile it in a subprocess, and trust **only the exit code**. A `sorry` in the file only gives a warning and exit 0, so certificate text must be rendered from validated values only, never pasted in raw.
+- **f-string braces:** `{x}` is a Python placeholder, and `{{` / `}}` are literal braces. `certify.py` avoids the problem by building `{ a := x }` with `join`.
+- **Leaving a field out = `none`:** fields with default `none` can be omitted. `{ delivery := some d }` and `{ delivery := some d, boundary := none }` are the same value.
+- **`decide` vs `#eval`:** `#eval` runs compiled code and you have to trust the compiler. `decide` makes the kernel check the claim, so the certificate is a checked theorem.
+
+**Hardest bug and its fix**
+- *Symptom:* the lesson script timed out at 10 s, even though `lean` took 1 s in the shell.
+- *Cause:* a cold start. The first `lean` launch after a while loads `lean.exe` and the core library from disk while Windows Defender scans them. Every run after that took about 1 s.
+- *Fix:* `warm_up()` once at engine start with a 120 s timeout, and 10 s per query after that. The 2 s budget is measured on warm runs, and the write-up must say so.
+- *Smaller one:* Windows `cp1252` again. Lean's output and `→` crashed `print`. Fix: `encoding="utf-8"` when reading the subprocess output, not only when writing the file.
+
+**Shareable insight**
+- Howzat doesn't ask you to trust its answer. Every ruling comes with a three-line Lean file claiming "this rule on these facts gives this result", and Lean checks it in under a second. Change the claimed result to a wrong one and the file refuses to compile.

@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.hypothesis/
+
+# Secrets (OpenRouter key lives here; commit .env.example instead)
+.env
+
+# MCC Laws PDFs: copyright MCC, keep local only (README §5)
+laws/source/
+
+# Editors / OS
+.vscode/
+.DS_Store
+Thumbs.db
