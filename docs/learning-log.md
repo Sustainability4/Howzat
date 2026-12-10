@@ -366,3 +366,22 @@ Smoke test: a file containing `#eval 2 + 2` should print `4` when you run `lean 
 
 **Shareable insight**
 - All 30 hand-checked test cases passed, and the rules engine still had three real errors, in situations none of the tests covered. The proofs didn't catch them either, because the proofs checked properties we had chosen, not every Law. What found them was reading each line of code against the rulebook. A formal check is only as good as the questions you ask it.
+
+---
+
+## 2026-12-10 (Thu): S7 Gold check, done
+
+**Status:** S7 check passed. All 36 gold answers match the kernel (`uv run pytest`: 37 passed, 2.3 s).
+
+**What was built** (Claude wrote these at Rohan's request: "write it")
+- `pyproject.toml` + `uv.lock`: Python ≥ 3.12, pytest as a dev dependency, `pythonpath = ["engine"]`.
+- `tests/test_gold.py`: one pytest case per incident (`test_gold[inc-17]`, …). Each one sends `gold_facts` to the CLI, strips `trace`, and compares with `gold_result`. There's also a count guard (36).
+- Checked that it can fail: changing inc-01's penalty to 2 failed exactly `test_gold[inc-01]`, and the diff pointed at `noBallPenalty`.
+
+**Concepts**
+- **`parametrize` with `ids=`:** one test per data row, named after the incident, so a failure tells you which incident broke.
+- **Test the test:** a check that has never failed hasn't shown it can catch anything. Break one gold value on purpose and see it caught.
+- **This test is now permanent:** `uv run pytest` runs at the end of every step, so any later rule change that breaks a gold answer gets caught straight away.
+
+**Shareable insight**
+- The 36 hand-checked cricket incidents are now a regression test. Every future change to the rules engine is checked against all of them in about 2 seconds.
