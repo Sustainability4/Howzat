@@ -39,6 +39,12 @@ TEMPERATURE = float(os.environ.get("HOWZAT_TEMPERATURE", "0.7"))
 # One parse = at most this many calls: the first try, then retries that quote the errors back.
 MAX_ATTEMPTS = 2
 
+# S10 vote: at least this many models must return valid facts, or the engine gives no answer.
+MIN_VOTERS = 2
+
+# S10 loop: at most this many rounds of questions to the user, then a partial answer (README §3).
+MAX_ROUNDS = 3
+
 # --- Files ----------------------------------------------------------------------------------
 
 EDITION = "mcc2026"
@@ -46,6 +52,7 @@ SCHEMA_FILE = ROOT / "models" / "facts.schema.json"
 PARSER_PROMPT = ROOT / "models" / "prompts" / "parser.md"
 CACHE_DIR = ROOT / os.environ.get("HOWZAT_CACHE_DIR", ".cache/llm")
 INCIDENTS_FILE = ROOT / "eval" / "incidents.jsonl"
+CLAUSES_FILE = ROOT / "laws" / "clauses.yaml"
 CLI = ROOT / "lean" / ".lake" / "build" / "bin" / ("howzat.exe" if os.name == "nt" else "howzat")
 
 

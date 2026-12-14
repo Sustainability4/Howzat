@@ -478,3 +478,56 @@ Smoke test: a file containing `#eval 2 + 2` should print `4` when you run `lean 
 
 **Shareable insight**
 - We don't trust the AI that reads the incident. Its answer must fit a strict form, a formal rules engine double-checks the form, and three different models will vote. When one model quietly invented a fact, the design already had a place to catch it.
+
+**S9 review (2026-12-14).** Rohan reviewed the parser block by block on a temporary review page. Quiz: 27/27.
+- **Raised: "runsFrom is in the prompt but not in the schema."** It is in the schema, at line 67 (`bat | byes | legByes`, nullable). `tests/test_schema.py` would fail if the prompt's fields and Lean's fields drifted apart from the schema's.
+- **Raised: "How long does the cache last?"** Forever: there is no expiry. The same model, prompt, incident and run label tomorrow gives the stored reply again, with no call. That's deliberate: an eval run must be re-scorable without changing. For fresh answers, use a new label (`--run 2`), which is how the day-by-day eval works. Editing the prompt also makes fresh calls, because it changes the hash. Deleting `.cache/` throws everything away.
+- **Explanations tightened:**
+  - `config.py` holds settings, not a parser.
+  - `llm_schema` differs from the CLI schema in two ways: no `edition`, and every field required but nullable.
+  - Block 6 also builds the cache key.
+  - S9's "valid" means well-formed and accepted, not *correct*.
+  - `test_parser.py` fakes the model, not the Lean CLI.
+
+## 2026-12-14 (Mon): S10 Engine, done
+
+**Status:** S10 check passed. The CLI answers the README §12 example end to end with live models: *"VERDICT: Not out. 2 runs to the batting side (1 no-ball penalty + 1 bye)."* There is one follow-up question (was the striker attempting a run?), and Lean proved the answer in 0.82 s.
+
+**What was built** (Claude wrote it at Rohan's request; a walkthrough with quizzes follows)
+- `engine/vote.py`: each model parses once, in parallel. A fact is kept only if **every** model that answered gave exactly the same value. Silence against a value counts as a disagreement. At least 2 models must answer (`MIN_VOTERS`), or there is no answer.
+- `engine/questions.py`: one plain question per fact and per umpire judgement. Typed replies are matched against the schema's own values ("No-ball" → `noBall`, "don't know" → stays unknown).
+- `engine/explain.py`: the verdict line, and one reason per trace clause, restated from `laws/clauses.yaml` (Rohan's reviewed paraphrases). It cannot cite a Law that didn't fire.
+- `engine/loop.py`: vote → kernel ⇄ questions (at most 3 rounds; a field the user can't answer isn't asked again) → certificate → reply.
+  - The reply shows the verdict, the reasons, the Laws applied, the **facts used and where each came from**, the assumptions, model agreement, the proof time and the edition.
+  - A failed proof, too few models or a kernel refusal gives "NO ANSWER", never a guess.
+- Tests: `test_vote.py` (8), `test_explain.py` (4), `test_loop.py` (35, with the real kernel and real certificates). **Testing the test:** making a silent model "abstain" instead of disagree failed 2 vote tests.
+
+**What the live run showed**
+- **The vote worked as designed.** Nemotron Ultra again invented `attemptingRun: false`, Super VL left it blank, so the engine asked the user instead. The question showed both models' answers.
+- **Shared guesses still get through.** Both models wrote `ballDeadBefore: live`, which the text never says, so the vote kept it. It's harmless here, since live is the kernel's default, but it is why every reply lists its facts and their source.
+- **Gemma's free route was rate-limited for the third time in two days.** The vote still had its quorum. Consider replacing it before the S11 eval.
+
+**Concepts**
+- **Unanimous vote with silence as a vote:** it is conservative, so it costs extra questions, not wrong rulings.
+- **Bounded dialogue:** a fixed number of rounds and no repeated questions.
+- **Restating, not generating:** the explainer can only repeat reviewed text keyed by what the kernel actually used.
+
+**Shareable insight**
+- Howzat now answers a real umpiring question in plain English. Three AI models read the question, and any fact they disagree on is asked back to you. A formal proof checks the final ruling. Today one model quietly invented a fact, the others didn't, and the engine asked instead of guessing.
+
+## 2026-12-14 (Mon): S10 review
+
+**Quiz:** 23/23 across the 12 blocks. No issues raised. The S10 review page has been deleted.
+
+**Design question raised:** "why must the models' replies on a fact be the same?" The answer: the Lean proof certifies the ruling *given* the facts, not the facts themselves. An unknown fact costs one question; an invented fact costs a wrong ruling with a proof attached. Unanimity trades the cheap mistake for the expensive one. Alternatives (2-of-3 majority, one model plus confirm, one model with no check) are noted; unanimity kept for now.
+
+**Corrections to the explanations**
+- **Block 1:** two separate rules. The **quorum** is at least 2 models *answering* (valid parses). The **agreement** rule is that *every* model that answered gives the same value, not "at least two agree". With 3 answering, 2-vs-1 is a disagreement → unknown.
+- **Block 3:** `questions.py` talks to the **user**, not the CLI. It holds the question text for each missing fact and turns a typed reply ("no-ball", "yes", "don't know") into a schema value. The kernel only sees the result through `loop.py`.
+- **Block 5:** the kernel doesn't "wait"; it returns needInfo with a list of fields. `open_fields` picks the ones not already declined, and `Answer.ok` is true only when the Lean certificate compiled.
+- **Block 7:** `answer()` = vote → `answer_from_facts()`; that does resolve (questions) → `prove()` (writes and compiles the Lean `example`). Any KernelError, timeout or failed proof gives "NO ANSWER".
+- **Block 8:** the assumptions are the **kernel's** presumptions (ball taken as live, runs off the bat, nothing completed before a boundary) and umpire judgements taken as given. They are not things a model assumed. The model's guesses appear under "Facts used … from the incident".
+- **Blocks 10–12:** the tests prove specific behaviours, not just "it works". test_vote: silence is a disagreement, quorum below 2 fails. test_explain: every Lean clause id has a clauses.yaml entry. test_loop: the §12 example end to end with real certificates, the 3-round limit, no answer on a failed proof.
+
+**Shareable insight**
+- A proof is only as true as its inputs. Howzat proves the ruling, so the parts it can't prove (reading the text) are built to say "I don't know" rather than guess.

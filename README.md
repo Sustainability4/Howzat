@@ -149,7 +149,9 @@ howzat/
 │   ├── kernel.py             # subprocess wrapper around the Lean CLI
 │   ├── certify.py            # writes + compiles per-query certificate
 │   ├── explain.py            # trace → prose via clause templates (no LLM)
-│   ├── loop.py               # needInfo dialogue loop
+│   ├── vote.py               # cross-model vote: facts all models agree on
+│   ├── questions.py          # follow-up questions and reading the answers
+│   ├── loop.py               # the engine: vote → kernel ⇄ questions → proof → reply (CLI)
 │   └── config.py
 ├── models/
 │   ├── facts.schema.json     # hand-written once to mirror Facts.lean, then frozen
@@ -255,7 +257,7 @@ uv sync
 cp .env.example .env            # set OPENROUTER_API_KEY
 
 # 3. Ask a question
-uv run python -m engine.loop "Bowler oversteps, ball hits off stump. Out?"
+uv run python engine/loop.py "Bowler oversteps, ball hits off stump. Out?"
 
 # 4. Evaluate
 uv run python eval/run_eval.py --model google/gemma-4-26b-a4b-it:free --run 2
