@@ -66,7 +66,7 @@ def merge(by_model: dict[str, dict]) -> tuple[dict, dict]:
 
 def vote(incident: str, models: list[str] | None = None, run: str = "1", parse_fn=None) -> Vote:
     """Parse with every model (in parallel), then merge. Never raises for one model's failure."""
-    models = models or config.EVAL_MODELS
+    models = models or config.VOTE_MODELS
     parse_fn = parse_fn or parser.parse
 
     def one(model):

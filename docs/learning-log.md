@@ -519,7 +519,35 @@ Smoke test: a file containing `#eval 2 + 2` should print `4` when you run `lean 
 
 **Quiz:** 23/23 across the 12 blocks. No issues raised. The S10 review page has been deleted.
 
-**Design question raised:** "why must the models' replies on a fact be the same?" The answer: the Lean proof certifies the ruling *given* the facts, not the facts themselves. An unknown fact costs one question; an invented fact costs a wrong ruling with a proof attached. Unanimity trades the cheap mistake for the expensive one. Alternatives (2-of-3 majority, one model plus confirm, one model with no check) are noted; unanimity kept for now.
+**Design question raised:** "why are we so set on the models' replies on a fact being the same?"
+
+- **Two rules, not one.** (1) Quorum: at least 2 models must answer at all, because with one model nothing is cross-checked. (2) Agreement: for each fact, *every* model that answered must give the same value, or the fact becomes unknown.
+- **What the proof covers.** Lean proves "given these facts, the ruling is X". It says nothing about whether the facts are true. The parser is the one part that can't be proven.
+- **The two mistakes cost very different amounts:**
+
+  | If the engine… | Cost |
+  |---|---|
+  | treats a true fact as unknown | one extra question to the user |
+  | keeps an invented fact | a wrong ruling with a proof attached (README §9 target for confidently wrong: 0) |
+
+- **Unknown is often free.** The kernel only asks about facts on the decision path, so a disagreement on an irrelevant fact never produces a question.
+- **Evidence that it works.** inc-21 in S9, and the S10 §12 run: Nemotron Ultra invented "not attempting a run", the vote turned it into a question instead of a ruling.
+- **Weaknesses.**
+  - More questions when one weak model is wrong.
+  - It depends on free routes being up (Gemma's 429s).
+  - It needs 3× the calls against roughly 50 free requests a day.
+  - A guess every model shares still passes (`ballDeadBefore: live`).
+- **Alternatives considered:**
+
+  | Option | Questions to user | Risk of a wrong fact | Calls per incident |
+  |---|---|---|---|
+  | Unanimous (current) | most | lowest | 3 |
+  | Majority 2 of 3 | fewer | higher: two models sharing a guess outvote the careful one | 3 |
+  | One model, user confirms facts | one confirm step | depends on the user reading carefully; S11 can't measure it | 1 |
+  | One model, no check | fewest | highest | 1 |
+
+- **Not a new idea.** README §3 planned "k samples; disagreement ⇒ unknown" from the start. On 2026-12-10 it became 3 different models rather than 3 samples of one model.
+- **Decision:** unanimity kept for now; switching is a small change in `vote.py` and `loop.py` if the questions or free-tier limits become a problem.
 
 **Corrections to the explanations**
 - **Block 1:** two separate rules. The **quorum** is at least 2 models *answering* (valid parses). The **agreement** rule is that *every* model that answered gives the same value, not "at least two agree". With 3 answering, 2-vs-1 is a disagreement → unknown.
@@ -531,3 +559,56 @@ Smoke test: a file containing `#eval 2 + 2` should print `4` when you run `lean 
 
 **Shareable insight**
 - A proof is only as true as its inputs. Howzat proves the ruling, so the parts it can't prove (reading the text) are built to say "I don't know" rather than guess.
+
+## 2026-12-14 (Mon): S11 Eval, tooling built (runs start 2026-12-15)
+
+**Status:** the S11 code is written and tested. The check (a report with every §9 metric, run spread, bootstrap intervals and cost) needs the daily runs, about 18 days for the three vote models. The gold-facts job is done: the kernel matches gold on 36/36.
+
+**Decisions (Rohan, today)**
+- **Models.** Muse Ember (`meta/muse-ember-1.1:free`, enforces the schema) joins. Both Gemmas (26B and 31B) stay for the eval when their free route answers; both returned 429 today. The vote is now Super VL, Ultra and Muse Ember.
+- **Daily budget.** Each model-run's Howzat and baseline jobs need about 72 calls, against roughly 50 free calls a day, so they take two days, one job each. Buying $10 of credits (1,000 calls a day) was declined.
+- **Baseline Law text.** It's read from the local MCC PDF at run time and never written into a committed file.
+
+**What was built** (Claude wrote it at Rohan's request; the walkthrough is on the S11 review page)
+- `engine/baseline.py` and `models/prompts/baseline.md`:
+  - The prompt puts the Laws in, asks for step-by-step reasoning, and wants the answer in the kernel's three result shapes plus the cited clauses.
+  - The answer schema is built from `facts.schema.json`; a bad reply is retried once with the errors quoted back.
+- `engine/parser.py`: requests can take another schema or mode (defaults are byte-identical, so the old cache still hits), and each parse now records `served_by` and tokens.
+- `eval/run_eval.py`:
+  - Four systems: howzat, baseline, vote (from cache only) and gold.
+  - Results are saved per incident; a job stops at 48 calls or on the first API error, and resumes later.
+  - `--status` and `--next` follow the rotation.
+- `eval/score.py`:
+  - Metrics: accuracy, confidently wrong, asks, no answer, clause precision and recall (a sub-clause counts as its parent), facts exact.
+  - Mean with min–max over runs, bootstrap 95% intervals over incidents, accuracy by level, error attribution, tokens and served_by, and per-incident marks.
+- `tests/test_eval.py`: 18 tests. **Testing the tests:** treating a 429 as finished, and comparing needInfo lists in order, each failed a test. Full suite: 167 passed.
+
+**Hardest bug:** my own test expected 97% where the mean of 100% and 97% is 99%. The code was right; the test was wrong.
+
+**Concepts**
+- **Two kinds of uncertainty.** The spread over runs is the model's day-to-day randomness. The bootstrap over incidents is how much a different set of 36 incidents could move the number. Report both.
+- **Resumable jobs.** "Finished" means the model really answered (well or badly). A 429 means "not tried yet", and is never scored against the model.
+- **A fair baseline** gets the same answer format and vocabulary as Howzat, plus the Laws themselves, and is scored by the same function.
+
+**Shareable insight**
+- To compare an AI with a formal engine fairly, give both the same question, the same answer format and the same marking scheme. Then report how much each one's score moves from day to day, and how much it could move with different test questions.
+
+## 2026-12-14 (Mon): S11 run schedule
+
+**Status:** the daily plan is in `docs/eval-schedule.md`: 30 jobs, one per day, from 2026-12-15. The three vote models finish around 2027-01-01, and the two Gemmas follow (to 2027-01-13) only if their free route answers. Rohan reviews the S11 walkthrough page tomorrow and commits the S11 tooling today.
+
+**The daily routine**
+1. Run `eval/run_eval.py --status`, then `--next`.
+2. Read the last line: "36/36 done" means tick the row; "stopped" or "API error" means run the same command again later, and it resumes.
+3. After each third voter's baseline (rows 6, 12, 18): run the vote job for that run, then `eval/score.py`. Neither makes a model call.
+
+**Rules while the eval runs, and why**
+- **No other live model calls on run days:** everything shares the ~50 free calls a day.
+- **Don't change the prompts, the schema or the temperature:** that changes every request, so the cache misses and the runs stop being comparable.
+- **Keep `.cache/llm/`:** the vote and re-scoring read from it.
+- **The quota resets at 00:00 UTC.**
+
+**Concept: a schedule that tolerates failure.** The plan doesn't depend on the dates. `--next` reads what's actually done and picks the next job. A missed day or a 429 just shifts every later row. Nothing has to be redone, because every finished incident is saved.
+
+**Shareable insight**
+- Running a fair AI evaluation on free models is mostly logistics: one job a day, every answer saved, and a command that always knows what's next. The science lives in the scoring. The discipline is in not changing anything halfway.

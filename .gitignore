@@ -16,3 +16,7 @@ laws/source/
 .DS_Store
 Thumbs.db
 .cache/
+
+# Eval development runs (not part of the reported S11 runs)
+eval/results/raw/**/run-dev.jsonl
+eval/results/raw/**/run-probe.jsonl

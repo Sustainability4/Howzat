@@ -152,14 +152,16 @@ howzat/
 │   ├── vote.py               # cross-model vote: facts all models agree on
 │   ├── questions.py          # follow-up questions and reading the answers
 │   ├── loop.py               # the engine: vote → kernel ⇄ questions → proof → reply (CLI)
+│   ├── baseline.py           # S11 baseline: the Laws (read from the local PDF) in the prompt
 │   └── config.py
 ├── models/
 │   ├── facts.schema.json     # hand-written once to mirror Facts.lean, then frozen
 │   └── prompts/              # parser.md, baseline.md
 ├── eval/
 │   ├── incidents.jsonl       # gold dataset
-│   ├── run_eval.py           # engine vs baseline, all metrics
-│   └── results/              # timestamped JSON + markdown reports
+│   ├── run_eval.py           # one eval job a day: Howzat / baseline / vote / gold facts
+│   ├── score.py              # all §9 metrics, run spread, bootstrap intervals → report
+│   └── results/              # raw/ per-incident answers + timestamped JSON + markdown reports
 ├── app/
 │   └── demo.py               # Gradio demo (Hugging Face Spaces ready)
 ├── tests/                    # pytest + hypothesis
@@ -237,7 +239,8 @@ Other shapes: `{"needInfo": {"missing": ["delivery", "attemptingRun"]}}`, `{"jud
 | Formal kernel | **Lean 4** + Lake (no Mathlib in v0.1) | Fast builds; `decide`/`rfl` certificates |
 | Orchestration | Python 3.12+, `uv`, `openai` SDK, `jsonschema`, `python-dotenv` | SDK pointed at OpenRouter |
 | Parser | `nvidia/nemotron-3.5-super-vl:free` via **OpenRouter** | Open-weight, free; the only free route on our list that enforces the JSON schema |
-| Vote and eval models | Parser model + `google/gemma-4-26b-a4b-it:free` (JSON mode) + `nvidia/nemotron-3-ultra-550b-a55b:free` (prompt only) | All open-weight and free; each model's JSON mode is in `engine/config.py`. `gpt-oss-120b` lost its free route in 2026 |
+| Vote models | Parser model + `nvidia/nemotron-3-ultra-550b-a55b:free` (prompt only) + `meta/muse-ember-1.1:free` (JSON schema) | All open-weight and free; each model's JSON mode is in `engine/config.py`. Muse Ember replaced Gemma on 2026-12-14 (Gemma's free route kept returning 429). `gpt-oss-120b` lost its free route in 2026 |
+| Eval models | The 3 vote models + `google/gemma-4-26b-a4b-it:free` and `google/gemma-4-31b-it:free` (JSON mode) | The Gemmas run whenever their free route answers |
 | Explainer | Python string templates keyed by clause ID | Deterministic; no LLM in v0.1 |
 | Testing | `pytest`, `hypothesis` | Differential fuzzing Lean ⇄ `ref_py` |
 | Demo | Gradio | Deployable to Hugging Face Spaces |
@@ -260,7 +263,9 @@ cp .env.example .env            # set OPENROUTER_API_KEY
 uv run python engine/loop.py "Bowler oversteps, ball hits off stump. Out?"
 
 # 4. Evaluate
-uv run python eval/run_eval.py --model google/gemma-4-26b-a4b-it:free --run 2
+uv run python eval/run_eval.py --status     # what's done; --next runs the next job
+uv run python eval/run_eval.py --system howzat --model meta/muse-ember-1.1:free --run 2
+uv run python eval/score.py                 # report → eval/results/<date-time>.md
 
 # 5. Demo
 uv run python app/demo.py
@@ -295,19 +300,20 @@ Copy it to `.env` (git-ignored) and put the key there, never in `.env.example`. 
 
 ### Systems compared
 
-1. **Baseline:** the same LLM with the relevant Laws pasted into the prompt, chain-of-thought, final answer in JSON.
-2. **Howzat:** the full pipeline (parser → kernel → certificate → template explainer).
+1. **Baseline:** the same LLM with the relevant Laws pasted into the prompt, chain-of-thought, final answer in JSON. The Law text (Laws 18–23, 32, 33, 38, 39) is extracted from the local MCC PDF at run time, so the wording goes to the model and the git-ignored cache but never into the repo. The answer uses the kernel's three result shapes, so both systems are scored the same way.
+2. **Howzat:** the full pipeline (parser → kernel → certificate → template explainer), one model at a time, with no follow-up questions (a `needInfo` stays `needInfo`).
+3. **Howzat, 3-model vote:** the S10 vote over the three vote models' cached parses for the same run. It makes no extra calls.
 
 ### Metrics
 
-- RuleArena problem-level metrics: **Precision P(t)**, **Recall R(t)** over clause IDs, and **Accuracy Acc(t)** on the final ruling.
+- RuleArena problem-level metrics: **Precision P(t)**, **Recall R(t)** over clause IDs, and **Accuracy Acc(t)** on the final ruling. A ruling must match outcome and every run field; a `needInfo` must name the same missing facts (any order); a `judgmentCall` the same opinion. Clause matching counts a sub-clause as its parent (`L21.5.2` ~ `L21.5`), for every system alike.
 - **Confidently-wrong rate:** a ruling returned without `needInfo`/`judgmentCall` that is wrong. *Target for Howzat: 0.*
 - **Abstention / clarification rate.**
 - **Error attribution** for every Howzat miss: `extraction` (wrong Facts) or `formalisation` (kernel disagrees with gold given gold facts).
 
 Run Howzat with `gold_facts` as input too. That isolates kernel correctness from extraction errors.
 
-Reports go to `eval/results/<timestamp>.md` with one table per model and the cost in USD.
+Reports go to `eval/results/<timestamp>.md` with one table per model and the cost in USD (all routes are free, so $0; tokens are reported). Only complete runs (all 36 incidents) are scored. The raw per-incident answers in `eval/results/raw/` contain no model reasoning, because it may quote the Laws.
 
 ## 10. Development rules (humans and AI agents)
 
@@ -356,11 +362,11 @@ Each step is one focused Claude Code session. Don't start the next until its che
 | | S8 Cross-check | `ref_py` + hypothesis differential test | 2,000 random cases, 0 disagreements |
 | | S9 Parser (start) | OpenRouter client, `facts.schema.json`, validate + retry, disk cache keyed by (model, run, request) | Parses 5 incidents to valid `Facts` (schema-valid and accepted by the Lean CLI) |
 | **Sun** | S10 Engine | Cross-model vote (one parse each from 3 models; any field they disagree on becomes unknown), needInfo loop, certificate step, template explainer | End-to-end CLI answers the §12 example |
-| | S11 Eval run | Baseline vs Howzat on 3 models, 3 runs each, one model per day (see below); error attribution | Report in `eval/results/` with all §9 metrics, run-to-run spread, bootstrap 95% intervals, and cost |
+| | S11 Eval run | Baseline vs Howzat on 3 vote models (+ 2 Gemmas when available), 3 runs each, one job per day (see below); error attribution | Report in `eval/results/` with all §9 metrics, run-to-run spread, bootstrap 95% intervals, and cost |
 | | S12 Ship | Gradio demo on Hugging Face Spaces, 90-s recording, results section in §13 | Public URL; results table filled in |
 | **Mon** | — | Outreach (send the write-up personally before posting publicly) | — |
 
-**S11 eval schedule (decided 2026-12-10).** Free OpenRouter models allow about 50 requests a day per account, so the eval runs one model per day: each model parses all 36 incidents once per run (one incident per call, no batching), at temperature 0.7, three runs per model on different days. Rotation: Super VL run 1, Gemma run 1, Ultra run 1, then the same for runs 2 and 3 (9 days, about 324 calls plus retries). Every reply is cached under its run label, so re-scoring costs nothing, and each cache record stores the model version that actually answered, so a provider change shows up. Report each model's mean and spread over its 3 runs, plus bootstrap intervals over the 36 incidents. Batching several incidents per call is allowed for development runs only, never for reported numbers.
+**S11 eval schedule (decided 2026-12-10).** Free OpenRouter models allow about 50 requests a day per account, so the eval runs one *job* per day: one system (Howzat or baseline) for one model over all 36 incidents (one incident per call, no batching), at temperature 0.7. A model's Howzat and baseline jobs for a run take two days, since together they need about 72 calls (updated 2026-12-14). Each model has three runs, on different days. Rotation (`eval/run_eval.py --next`): Super VL, Ultra, Muse Ember for run 1, then the same for runs 2 and 3 (18 days, about 650 calls plus retries). The vote is then scored from the cached parses with no further calls. The two Gemmas follow when their free route answers (up to 12 more days). A job stops at 48 calls, or at the first API error, and resumes where it stopped. Every reply is cached under its run label, so re-scoring costs nothing, and each cache record stores the model version that actually answered, so a provider change shows up. Report each model's mean and spread over its 3 runs, plus bootstrap intervals over the 36 incidents. Batching several incidents per call is allowed for development runs only, never for reported numbers.
 
 If time runs out by Saturday night, reduce runs to the no-ball and wide penalty only and keep every other step. If ahead of schedule, take the stretch goals in §4 in order.
 

@@ -100,14 +100,20 @@ def _client():
     return OpenAI(api_key=config.API_KEY, base_url=config.BASE_URL, max_retries=2, timeout=180)
 
 
-def _request(model: str, messages: list[dict]) -> dict:
-    """The exact request for this model and conversation, including how JSON is enforced."""
+def _request(model: str, messages: list[dict], schema: dict | None = None, name: str = "facts",
+             mode: str | None = None) -> dict:
+    """The exact request for this model and conversation, including how JSON is enforced.
+
+    Defaults to the facts schema and the model's own mode. The S11 baseline passes its own schema
+    and mode. (With the defaults the request is byte-for-byte what it was in S9, so old cache
+    entries still match.)
+    """
     req = {"model": model, "messages": messages, "temperature": config.TEMPERATURE}
-    mode = config.mode_of(model)
+    mode = mode or config.mode_of(model)
     if mode == "json_schema":
         req["response_format"] = {
             "type": "json_schema",
-            "json_schema": {"name": "facts", "strict": True, "schema": llm_schema()},
+            "json_schema": {"name": name, "strict": True, "schema": schema or llm_schema()},
         }
         # Only route to providers that really enforce the schema (otherwise it is silently ignored)
         req["extra_body"] = {"provider": {"require_parameters": True}}
@@ -123,12 +129,13 @@ def cache_path(model: str, run: str, req: dict):
     return config.CACHE_DIR / safe_model / f"run-{run}" / f"{key}.json"
 
 
-def complete(model: str, messages: list[dict], run: str, client=None) -> tuple[str, bool]:
-    """The model's reply text, and whether it came from the cache."""
-    req = _request(model, messages)
+def complete_record(model: str, messages: list[dict], run: str, client=None,
+                    **request_options) -> tuple[dict, bool]:
+    """The whole cache record for this call (reply, served_by, usage, ...), and whether it was cached."""
+    req = _request(model, messages, **request_options)
     path = cache_path(model, run, req)
     if path.exists():
-        return json.loads(path.read_text(encoding="utf-8"))["reply"], True
+        return json.loads(path.read_text(encoding="utf-8")), True
 
     client = client or _client()
     resp = client.chat.completions.create(**req)
@@ -143,7 +150,18 @@ def complete(model: str, messages: list[dict], run: str, client=None) -> tuple[s
         "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
     path.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
-    return reply, False
+    return record, False
+
+
+def complete(model: str, messages: list[dict], run: str, client=None, **request_options) -> tuple[str, bool]:
+    """The model's reply text, and whether it came from the cache."""
+    record, cached = complete_record(model, messages, run, client, **request_options)
+    return record["reply"], cached
+
+
+def tokens(usage: dict | None) -> int:
+    """Total tokens of one call, from its cache record (0 if the provider didn't say)."""
+    return int((usage or {}).get("total_tokens") or 0)
 
 
 # --- The parser ---------------------------------------------------------------------------------
@@ -157,6 +175,8 @@ class Parse:
     errors: list[str] = field(default_factory=list)       # what went wrong on each failed attempt
     replies: list[str] = field(default_factory=list)      # raw replies, for debugging
     cached: bool = True                                   # True if no network call was needed
+    served_by: list[str] = field(default_factory=list)    # model version behind each attempt
+    tokens: int = 0                                       # total tokens over all attempts
 
     @property
     def ok(self) -> bool:
@@ -179,8 +199,11 @@ def parse(incident: str, model: str | None = None, run: str = "1", client=None) 
 
     for attempt in range(1, config.MAX_ATTEMPTS + 1):
         result.attempts = attempt
-        reply, was_cached = complete(model, messages, run, client)
+        record, was_cached = complete_record(model, messages, run, client)
+        reply = record["reply"]
         result.replies.append(reply)
+        result.served_by.append(record.get("served_by") or "?")
+        result.tokens += tokens(record.get("usage"))
         result.cached = result.cached and was_cached
         try:
             facts = normalise(extract_json(reply))
