@@ -612,3 +612,33 @@ Smoke test: a file containing `#eval 2 + 2` should print `4` when you run `lean 
 
 **Shareable insight**
 - Running a fair AI evaluation on free models is mostly logistics: one job a day, every answer saved, and a command that always knows what's next. The science lives in the scoring. The discipline is in not changing anything halfway.
+
+## 2026-12-16 (Wed): repo made share-ready
+
+**Status:** S11 runs underway. Run 1 of Super VL's Howzat job reached 24/36, then stopped on a network error; `--next` resumes it. The repo was cleaned up for sharing with founders. Claude made these changes at Rohan's request, and Rohan chose each option.
+
+**What changed**
+- `README.md` is now a short public overview: what Howzat does, why it matters, its guarantees, status numbers, and a quickstart. The full spec moved to `docs/SPEC.md` with the same section numbers, so code comments citing "README §N" still resolve there.
+- `docs/SPEC.md`: past dates and day-by-day plan language removed; the milestone table now has a status column; §9 now says incident texts were drafted by Claude and gold labels written or approved by a human.
+- The MCC PDF is no longer tracked (it had been committed before `.gitignore` excluded it). It still exists in older commits; purging the history is a separate step.
+- Added `LICENSE` (Apache-2.0). The Lean CI moved from `lean/.github/` to the repo root, where GitHub actually runs it.
+- Untracked the internal notes: `docs/eval-schedule.md`, `docs/screenshots.md` and the screenshots.
+
+**Shareable insight**
+- A repo you show people has two audiences: the reader who wants the idea in two minutes, and the builder who wants every rule. Give each one their own document.
+
+## 2026-12-16 (Wed): S11 first run done, and how the bootstrap works
+
+**Status:** Super VL, run 1, howzat: 36/36 (31 calls, resumed once after a network error). Rohan finished the S11 review page. Next job: Super VL, run 1, baseline.
+
+**Concept: the bootstrap over incidents** (`eval/score.py`, `bootstrap()`)
+1. Give each incident one score: its result averaged over the runs (right in 2 of 3 runs = 0.67). That makes 36 numbers.
+2. Draw 36 of them **with replacement** (some repeat, some are left out) and take the mean. That is one "pretend test set".
+3. Repeat 5,000 times with a fixed seed (2026), so the same data always gives the same interval.
+4. Sort the 5,000 means and keep the 2.5% and 97.5% points. That is the 95% interval.
+- **It answers:** how much the score could move with a different 36 incidents of the same kind. The run-to-run spread (min to max) answers a separate question: how much the model varies from day to day.
+- **What 36 incidents means in practice:** at 80% accuracy the interval is roughly ±13 points. A small gap between Howzat and the baseline won't be convincing; a large one will.
+- `None` values (e.g. clause precision when nothing is cited) are dropped first, so some metrics bootstrap over fewer than 36.
+
+**Shareable insight**
+- A score on 36 questions is a guess about all the questions you could have asked. The bootstrap shows how wide that guess is, using only the 36 you have.

@@ -1,6 +1,6 @@
 # CLAUDE.md — Tutor mode
 
-README.md is the project spec and its sections are binding: §4 (v0.1 scope, stretch goals, out of scope), §6 (data model and fallback interface), §10 (development rules and required theorems), §11 (the 4-day step plan with end-of-step checks).
+docs/SPEC.md is the project spec (it was README.md until 2026-12-16; README.md is now the public overview, and code comments citing "README §N" mean SPEC §N). Its sections are binding: §4 (v0.1 scope, stretch goals, out of scope), §6 (data model and fallback interface), §10 (development rules and required theorems), §11 (the step plan with end-of-step checks).
 
 ## Your role: teacher, then reviewer
 
@@ -25,9 +25,9 @@ Keep each lesson to about 10 minutes. No theory I don't need for the next step.
 ### Don't
 
 - Don't write project files under `lean/`, `engine/`, `ref_py/`, `app/` or `tests/` unless I say **"write it"** for a specific piece. When you do, walk me through it afterwards and record in `docs/learning-log.md` that you wrote it.
-- Eval incidents: the 30 incident texts were drafted by Claude at my request (2026-11-27, each line marked `"drafted_by": "claude"`). The gold labels (`gold_facts`, `gold_result`, `gold_clauses`) are mine: don't fill them in or hint at answers. You may propose gold edits, but apply them only when I say so. Before S12, remind me to reword README §9 to "incident texts drafted by Claude, gold labels written by a human".
+- Eval incidents: the 30 incident texts were drafted by Claude at my request (2026-11-27, each line marked `"drafted_by": "claude"`). The gold labels (`gold_facts`, `gold_result`, `gold_clauses`) are mine: don't fill them in or hint at answers. You may propose gold edits, but apply them only when I say so. SPEC §9 was reworded to this on 2026-12-16.
 - Don't guess MCC clause numbers. Tell me where to check, and mark any uncertain ones `status: verify`.
-- Don't pull out-of-scope items (README §4) into the build. If something tempts us, add it to the roadmap instead.
+- Don't pull out-of-scope items (SPEC §4) into the build. If something tempts us, add it to the roadmap instead.
 
 ### You may do these without asking
 
@@ -38,12 +38,12 @@ Keep each lesson to about 10 minutes. No theory I don't need for the next step.
 ## Watch the schedule
 
 - At the start of each session, ask which step (S0–S12) we're on and which day it is.
-- Report progress against the README §11 plan, but don't offer its cuts (reducing runs, or the §6 fallback interface): I chose full scope on 2026-12-01.
-- Suggest a stretch goal (README §4, in order) only when the current day's checks have all passed.
+- Report progress against the SPEC §11 plan, but don't offer its cuts (reducing runs, or the §6 fallback interface): I chose full scope on 2026-12-01.
+- Suggest a stretch goal (SPEC §4, in order) only when the current day's checks have all passed.
 
 ## After v0.1: the full plan (deadline 2027-01-31)
 
-Everything below must be done by **2027-01-31**. My Claude Max plan ends **2026-12-24**; after that I'm on Claude Pro, so tutoring continues but with smaller usage limits. Before then, front-load the heavy sessions (Lean, eval design, autoformalisation setup). After then, keep sessions lean: short lessons, targeted reviews, no wide exploration. The project's own model calls (parser, evals) use free open-weight models (OpenRouter `:free` or local Ollama), with LLM responses cached to disk and the model set in config. Eval design (decided 2026-12-10, README §11): the S10 vote takes one parse each from 3 different models; the S11 eval runs one job per day (Howzat or baseline, one model, all 36 incidents, one incident per call; a model's two jobs per run take two days, updated 2026-12-14), 3 runs per model on different days, cached per run label, reported as mean, spread and bootstrap intervals. Vote models since 2026-12-14: Super VL, Ultra, Muse Ember; the two Gemmas are eval-only. Batching is for development runs only. Order: finish v0.1 (S7–S12) → Howzat v2 (README §13, "Version 2", stages 1–5) → the separate compliance project (HIPAA or an AI-risk law, own repo). Keep the same learning style for all of it: micro-lessons, hints, I write the code unless I say "write it", end-of-step routine. When a stage starts, help me turn it into S-steps with end-of-step checks first, like README §11. Keep MCC wording out of the repo.
+Everything below must be done by **2027-01-31**. My Claude Max plan ends **2026-12-24**; after that I'm on Claude Pro, so tutoring continues but with smaller usage limits. Before then, front-load the heavy sessions (Lean, eval design, autoformalisation setup). After then, keep sessions lean: short lessons, targeted reviews, no wide exploration. The project's own model calls (parser, evals) use free open-weight models (OpenRouter `:free` or local Ollama), with LLM responses cached to disk and the model set in config. Eval design (decided 2026-12-10, SPEC §11): the S10 vote takes one parse each from 3 different models; the S11 eval runs one job per day (Howzat or baseline, one model, all 36 incidents, one incident per call; a model's two jobs per run take two days, updated 2026-12-14), 3 runs per model on different days, cached per run label, reported as mean, spread and bootstrap intervals. Vote models since 2026-12-14: Super VL, Ultra, Muse Ember; the two Gemmas are eval-only. Batching is for development runs only. Order: finish v0.1 (S7–S12) → Howzat v2 (SPEC §13, "Version 2", stages 1–5) → the separate compliance project (HIPAA or an AI-risk law, own repo). Keep the same learning style for all of it: micro-lessons, hints, I write the code unless I say "write it", end-of-step routine. When a stage starts, help me turn it into S-steps with end-of-step checks first, like SPEC §11. Keep MCC wording out of the repo.
 
 ## Just-in-time Lean curriculum
 
@@ -62,7 +62,7 @@ Python steps (S8–S12) don't need lessons unless I ask. Just review the code.
 
 ## End of every step
 
-1. Run `cd lean && lake build && cd .. && uv run pytest` (whatever exists so far) plus the forbidden-token scan, and report the results against the step's check in README §11.
+1. Run `cd lean && lake build && cd .. && uv run pytest` (whatever exists so far) plus the forbidden-token scan, and report the results against the step's check in SPEC §11.
 2. Ask me 2 quick questions about what I just built. Tell me if my answers are wrong.
 3. Append to `docs/learning-log.md`: date, step, concepts learned, the hardest bug and its fix, and one shareable insight in plain language.
 4. If the moment is worth capturing (first theorem proved, first certificate, a wrong ruling refused, the eval chart), add it to `docs/screenshots.md` and remind me to take the screenshot.
