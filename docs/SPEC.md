@@ -242,7 +242,7 @@ Other shapes: `{"needInfo": {"missing": ["delivery", "attemptingRun"]}}`, `{"jud
 | Formal kernel | **Lean 4** + Lake (no Mathlib in v0.1) | Fast builds; `decide`/`rfl` certificates |
 | Orchestration | Python 3.12+, `uv`, `openai` SDK, `jsonschema`, `python-dotenv` | SDK pointed at OpenRouter |
 | Parser | `nvidia/nemotron-3.5-super-vl:free` via **OpenRouter** | Open-weight, free; the only free route on our list that enforces the JSON schema |
-| Vote models | Parser model + `nvidia/nemotron-3-ultra-550b-a55b:free` (prompt only) + `meta/muse-ember-1.1:free` (JSON schema) | All open-weight and free; each model's JSON mode is in `engine/config.py`. Muse Ember replaced Gemma in the vote because Gemma's free route kept returning 429 |
+| Vote models | Parser model + `nvidia/nemotron-3-ultra-550b-a55b:free` (prompt only) + `z-ai/glm-5.3:free` (JSON schema) | All open-weight and free; each model's JSON mode is in `engine/config.py`. GLM 5.3 holds the third seat: Gemma's free route kept returning 429, and its replacement, Muse Ember, lost its free route before any of its eval jobs ran |
 | Eval models | The 3 vote models + `google/gemma-4-26b-a4b-it:free` and `google/gemma-4-31b-it:free` (JSON mode) | The Gemmas run whenever their free route answers |
 | Explainer | Python string templates keyed by clause ID | Deterministic; no LLM in v0.1 |
 | Testing | `pytest`, `hypothesis` | Differential fuzzing Lean ⇄ `ref_py` |
@@ -267,7 +267,7 @@ uv run python engine/loop.py "Bowler oversteps, ball hits off stump. Out?"
 
 # 4. Evaluate
 uv run python eval/run_eval.py --status     # what's done; --next runs the next job
-uv run python eval/run_eval.py --system howzat --model meta/muse-ember-1.1:free --run 2
+uv run python eval/run_eval.py --system howzat --model z-ai/glm-5.3:free --run 2
 uv run python eval/score.py                 # report → eval/results/<date-time>.md
 
 # 5. Demo (planned, S12)
@@ -368,7 +368,7 @@ Each step is one focused Claude Code session, and the next starts only when its 
 | S11 Eval run | Baseline vs Howzat on 3 vote models (+ 2 Gemmas when available), 3 runs each, one job per day (see below); error attribution | Report in `eval/results/` with all §9 metrics, run-to-run spread, bootstrap 95% intervals, and cost | 🔄 runs in progress |
 | S12 Ship | Gradio demo on Hugging Face Spaces, 90-s recording, results section in §13 | Public URL; results table filled in | ⏳ |
 
-**S11 eval schedule.** Free OpenRouter models allow about 50 requests a day per account, so the eval runs one *job* per day: one system (Howzat or baseline) for one model over all 36 incidents (one incident per call, no batching), at temperature 0.7. A model's Howzat and baseline jobs for a run take two days, since together they need about 72 calls. Each model has three runs, on different days. Rotation (`eval/run_eval.py --next`): Super VL, Ultra, Muse Ember for run 1, then the same for runs 2 and 3 (18 days, about 650 calls plus retries). The vote is then scored from the cached parses with no further calls. The two Gemmas follow when their free route answers (up to 12 more days). A job stops at 48 calls, or at the first API error, and resumes where it stopped. Every reply is cached under its run label, so re-scoring costs nothing, and each cache record stores the model version that actually answered, so a provider change shows up. Report each model's mean and spread over its 3 runs, plus bootstrap intervals over the 36 incidents. Batching several incidents per call is allowed for development runs only, never for reported numbers.
+**S11 eval schedule.** Free OpenRouter models allow about 50 requests a day per account, so the eval runs one *job* per day: one system (Howzat or baseline) for one model over all 36 incidents (one incident per call, no batching), at temperature 0.7. A model's Howzat and baseline jobs for a run take two days, since together they need about 72 calls. Each model has three runs, on different days. Rotation (`eval/run_eval.py --next`): Super VL, Ultra, GLM 5.3 for run 1, then the same for runs 2 and 3 (18 days, about 650 calls plus retries). The vote is then scored from the cached parses with no further calls. The two Gemmas follow when their free route answers (up to 12 more days). A job stops at 48 calls, or at the first API error, and resumes where it stopped. Every reply is cached under its run label, so re-scoring costs nothing, and each cache record stores the model version that actually answered, so a provider change shows up. Report each model's mean and spread over its 3 runs, plus bootstrap intervals over the 36 incidents. Batching several incidents per call is allowed for development runs only, never for reported numbers.
 
 The full v0.1 scope is kept. The stretch goals in §4 follow S12, in order.
 

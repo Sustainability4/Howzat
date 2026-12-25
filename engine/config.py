@@ -28,7 +28,7 @@ MODELS = {
     "nvidia/nemotron-3.5-super-vl:free": "json_schema",
     "google/gemma-4-26b-a4b-it:free": "json_object",
     "nvidia/nemotron-3-ultra-550b-a55b:free": "prompt",
-    "meta/muse-ember-1.1:free": "json_schema",
+    "z-ai/glm-5.3:free": "json_schema",               # added 2026-12-25 from its listing; not yet called successfully (429)
     "google/gemma-4-31b-it:free": "json_object",
 }
 
@@ -37,10 +37,12 @@ PARSER_MODEL = os.environ.get("HOWZAT_PARSER_MODEL", "nvidia/nemotron-3.5-super-
 
 # The S10 vote: three models from three makers' families. Gemma's free route kept returning 429
 # (2026-12-10 to 12-14), so Muse Ember took its seat on 2026-12-14.
+# Muse Ember's free route was withdrawn before any of its eval jobs ran; GLM 5.3 replaced it on
+# 2026-12-25.
 VOTE_MODELS = [
     "nvidia/nemotron-3.5-super-vl:free",
     "nvidia/nemotron-3-ultra-550b-a55b:free",
-    "meta/muse-ember-1.1:free",
+    "z-ai/glm-5.3:free",
 ]
 
 # The S11 eval: the voters first (the vote is scored from their cached runs), then both Gemmas,

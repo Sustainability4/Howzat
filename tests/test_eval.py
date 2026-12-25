@@ -127,7 +127,7 @@ def test_answer_schema_accepts_each_kind_and_rejects_others():
 def test_baseline_retries_once_with_the_errors_quoted_back():
     good = json.dumps({"reasoning": "front foot", "result": NOT_OUT_1NB, "clauses": ["21.14"]})
     client = FakeClient('{"result": {"ruling": {"outcome": "out"}}}', good)
-    b = baseline.answer("No ball, blocked.", "meta/muse-ember-1.1:free", run="t", client=client)
+    b = baseline.answer("No ball, blocked.", "z-ai/glm-5.3:free", run="t", client=client)
     assert b.ok and b.attempts == 2 and b.clauses == ["L21.14"] and b.tokens == 200
     assert "three shapes" in b.errors[0]
 
